@@ -82,6 +82,9 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
+      const salesPercent = Math.round((pagos / (rifa.totalNumbers || 1)) * 100);
+      const canDraw = salesPercent >= (rifa.minSalesPercent || 0);
+
       return {
         ...rifa,
         stats: {
@@ -89,6 +92,8 @@ export async function GET(req: NextRequest) {
           reservados,
           pagos,
           total: rifa._count.bilhetes,
+          salesPercent,
+          canDraw,
         },
       };
     })
@@ -121,6 +126,7 @@ export async function POST(req: NextRequest) {
       ticketType = TicketType.NOMES,
       namingTheme = NamingTheme.CIDADES_DIFERENTES_BRASIL,
       totalPrizes = 4,
+      minSalesPercent = 80,
       prizes = [],
       pixKey,
       pixType = 'ALEATORIA',
@@ -161,6 +167,14 @@ export async function POST(req: NextRequest) {
     const parsedTotalPrizes = parseInt(totalPrizes, 10);
     if (isNaN(parsedTotalPrizes) || parsedTotalPrizes < 1 || parsedTotalPrizes > 10) {
       return NextResponse.json({ error: 'A quantidade de prêmios deve ser entre 1 e 10.' }, { status: 400 });
+    }
+
+    const parsedMinSalesPercent = parseInt(minSalesPercent, 10);
+    if (isNaN(parsedMinSalesPercent) || parsedMinSalesPercent < 1 || parsedMinSalesPercent > 100) {
+      return NextResponse.json(
+        { error: 'O percentual mínimo de vendas para realização do sorteio deve ser entre 1% e 100%.' },
+        { status: 400 }
+      );
     }
 
     if (!pixKey || !pixKey.trim() || !pixName || !pixName.trim() || !pixCity || !pixCity.trim()) {
@@ -217,6 +231,7 @@ export async function POST(req: NextRequest) {
           ticketType,
           namingTheme: ticketType === TicketType.NOMES ? namingTheme : null,
           totalPrizes: parsedTotalPrizes,
+          minSalesPercent: parsedMinSalesPercent,
           status: activateImmediately ? RifaStatus.ATIVA : RifaStatus.ATIVA, // Primeira rifa ou ativada
           pixKey: pixKey.trim(),
           pixType,

@@ -61,7 +61,41 @@ export async function GET(req: NextRequest) {
       winnerTicket: p.winnerTicketId ? winningTickets[p.winnerTicketId] || null : null,
     }));
 
-    return NextResponse.json({ prizes: prizesWithWinners });
+    let rifaData = null;
+    if (targetRifaId) {
+      const rifa = await prisma.rifa.findUnique({
+        where: { id: targetRifaId },
+        select: {
+          id: true,
+          title: true,
+          totalNumbers: true,
+          minSalesPercent: true,
+          status: true,
+        },
+      });
+      if (rifa) {
+        const [paidCount, reservedCount] = await Promise.all([
+          prisma.bilhete.count({
+            where: { rifaId: rifa.id, status: 'PAGO', isDeleted: false },
+          }),
+          prisma.bilhete.count({
+            where: { rifaId: rifa.id, status: 'RESERVADO', isDeleted: false },
+          }),
+        ]);
+        const salesPercent = Math.round((paidCount / (rifa.totalNumbers || 1)) * 100);
+        const canDraw = salesPercent >= (rifa.minSalesPercent || 0);
+
+        rifaData = {
+          ...rifa,
+          paidCount,
+          reservedCount,
+          salesPercent,
+          canDraw,
+        };
+      }
+    }
+
+    return NextResponse.json({ prizes: prizesWithWinners, rifa: rifaData });
   } catch (error) {
     console.error('Erro ao buscar prêmios:', error);
     return NextResponse.json({ error: 'Erro ao buscar prêmios' }, { status: 500 });

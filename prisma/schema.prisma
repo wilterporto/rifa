@@ -45,10 +45,11 @@ model Rifa {
   description  String    @db.Text
   price        Float     @default(20.00)
   totalNumbers Int       @default(200) // 100, 200, 300, 400, 500
-  ticketType   String    @default("NOMES") // NOMES, NUMEROS
-  namingTheme  String?   @default("CIDADES_DIFERENTES_BRASIL") // PESSOAS, CIDADES_BRASIL, CARROS, CIDADES_DIFERENTES_BRASIL, ANIMAIS, PASSAROS, POVOS_INDIGENAS
-  totalPrizes  Int       @default(4)
-  status       String    @default("ATIVA") // ATIVA, FINALIZADA, CANCELADA
+  ticketType      String    @default("NOMES") // NOMES, NUMEROS
+  namingTheme     String?   @default("CIDADES_DIFERENTES_BRASIL") // PESSOAS, CIDADES_BRASIL, CARROS, CIDADES_DIFERENTES_BRASIL, ANIMAIS, PASSAROS, POVOS_INDIGENAS
+  totalPrizes     Int       @default(4)
+  minSalesPercent Int       @default(0) // Percentual mínimo de vendas para realização do sorteio (0 a 100%)
+  status          String    @default("ATIVA") // ATIVA, FINALIZADA, CANCELADA
   pixKey       String
   pixType      String    @default("ALEATORIA") // CPF, CNPJ, EMAIL, TELEFONE, ALEATORIA
   pixName      String

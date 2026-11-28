@@ -12,8 +12,10 @@ import {
   CheckCircle2,
   Dice5,
   RotateCcw,
-  Play,
   ShieldCheck,
+  Lock,
+  Percent,
+  Check,
 } from 'lucide-react';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
@@ -34,13 +36,47 @@ interface Prize {
   } | null;
 }
 
+interface RifaInfo {
+  id: string;
+  title: string;
+  totalNumbers: number;
+  minSalesPercent: number;
+  status: string;
+  paidCount: number;
+  reservedCount: number;
+  salesPercent: number;
+  canDraw: boolean;
+}
+
 export default function SorteioAdminPage() {
   const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [rifaInfo, setRifaInfo] = useState<RifaInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [drawingPosition, setDrawingPosition] = useState<number | null>(null);
   const [drawingAll, setDrawingAll] = useState(false);
   const [drawError, setDrawError] = useState<string | null>(null);
   const [editingPrize, setEditingPrize] = useState<Prize | null>(null);
+
+  // Modais de confirmação customizados (substituem confirm e alert do navegador)
+  const [isDrawAllModalOpen, setIsDrawAllModalOpen] = useState(false);
+  const [resetModalData, setResetModalData] = useState<{
+    isOpen: boolean;
+    prizeId?: string;
+    prizePosition?: number;
+  } | null>(null);
+  const [salesBlockedModal, setSalesBlockedModal] = useState<{
+    isOpen: boolean;
+    minPercent: number;
+    currentPercent: number;
+    paidCount: number;
+    totalNumbers: number;
+  } | null>(null);
+  const [feedbackModal, setFeedbackModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    type: 'success' | 'error' | 'warning';
+  } | null>(null);
 
   // Campos de edição com asterisco vermelho obrigatório
   const [editTitle, setEditTitle] = useState('');
@@ -58,7 +94,10 @@ export default function SorteioAdminPage() {
       setLoading(true);
       const res = await fetch('/api/admin/prizes');
       const json = await res.json();
-      if (res.ok) setPrizes(json.prizes || []);
+      if (res.ok) {
+        setPrizes(json.prizes || []);
+        setRifaInfo(json.rifa || null);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -74,7 +113,26 @@ export default function SorteioAdminPage() {
     });
   };
 
+  // Verifica se o sorteio está liberado pelo percentual mínimo
+  const checkCanDraw = (): boolean => {
+    if (!rifaInfo) return true;
+    if (rifaInfo.minSalesPercent > 0 && !rifaInfo.canDraw) {
+      setSalesBlockedModal({
+        isOpen: true,
+        minPercent: rifaInfo.minSalesPercent,
+        currentPercent: rifaInfo.salesPercent,
+        paidCount: rifaInfo.paidCount,
+        totalNumbers: rifaInfo.totalNumbers,
+      });
+      return false;
+    }
+    return true;
+  };
+
+  // Sortear prêmio individual
   const handleDrawPrize = async (prize: Prize) => {
+    if (!checkCanDraw()) return;
+
     try {
       setDrawingPosition(prize.position);
       setDrawError(null);
@@ -87,6 +145,16 @@ export default function SorteioAdminPage() {
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.minSalesPercent) {
+          setSalesBlockedModal({
+            isOpen: true,
+            minPercent: data.minSalesPercent,
+            currentPercent: data.currentSalesPercent || 0,
+            paidCount: data.paidCount || 0,
+            totalNumbers: data.totalNumbers || 0,
+          });
+          return;
+        }
         throw new Error(data.error || 'Erro ao sortear prêmio');
       }
 
@@ -94,13 +162,26 @@ export default function SorteioAdminPage() {
       await fetchPrizes();
     } catch (err: any) {
       setDrawError(err.message || 'Erro no sorteio');
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Aviso de Sorteio',
+        message: err.message || 'Erro no sorteio',
+        type: 'error',
+      });
     } finally {
       setDrawingPosition(null);
     }
   };
 
-  const handleDrawAll = async () => {
-    if (!confirm('Deseja realizar o sorteio de TODOS OS 4 PRÊMIOS em sequência, contemplando 4 nomes distintos?')) return;
+  // Abrir modal de confirmação para sortear todos
+  const handleOpenDrawAllModal = () => {
+    if (!checkCanDraw()) return;
+    setIsDrawAllModalOpen(true);
+  };
+
+  // Executar o sorteio de todos os prêmios após confirmação no modal do sistema
+  const handleConfirmDrawAll = async () => {
+    setIsDrawAllModalOpen(false);
 
     try {
       setDrawingAll(true);
@@ -114,6 +195,16 @@ export default function SorteioAdminPage() {
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.minSalesPercent) {
+          setSalesBlockedModal({
+            isOpen: true,
+            minPercent: data.minSalesPercent,
+            currentPercent: data.currentSalesPercent || 0,
+            paidCount: data.paidCount || 0,
+            totalNumbers: data.totalNumbers || 0,
+          });
+          return;
+        }
         throw new Error(data.error || 'Erro ao sortear prêmios');
       }
 
@@ -122,16 +213,31 @@ export default function SorteioAdminPage() {
       await fetchPrizes();
     } catch (err: any) {
       setDrawError(err.message || 'Erro no sorteio');
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Falha no Sorteio',
+        message: err.message || 'Não foi possível realizar o sorteio de todos os prêmios.',
+        type: 'error',
+      });
     } finally {
       setDrawingAll(false);
     }
   };
 
-  const handleResetDraw = async (prizeId?: string) => {
-    const msg = prizeId
-      ? 'Deseja reiniciar o sorteio deste prêmio específico?'
-      : 'Deseja REINICIAR O SORTEIO DE TODOS OS 4 PRÊMIOS?';
-    if (!confirm(msg)) return;
+  // Abrir modal de confirmação de reinício
+  const handleOpenResetModal = (prizeId?: string, prizePosition?: number) => {
+    setResetModalData({
+      isOpen: true,
+      prizeId,
+      prizePosition,
+    });
+  };
+
+  // Executar reinício após confirmação no modal do sistema
+  const handleConfirmReset = async () => {
+    if (!resetModalData) return;
+    const { prizeId } = resetModalData;
+    setResetModalData(null);
 
     try {
       const res = await fetch('/api/admin/sorteio', {
@@ -141,10 +247,15 @@ export default function SorteioAdminPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao reiniciar');
+      if (!res.ok) throw new Error(data.error || 'Erro ao reiniciar sorteio');
       await fetchPrizes();
     } catch (e: any) {
-      alert(e.message || 'Erro ao reiniciar sorteio');
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Erro ao Reiniciar',
+        message: e.message || 'Erro ao reiniciar o sorteio.',
+        type: 'error',
+      });
     }
   };
 
@@ -177,8 +288,13 @@ export default function SorteioAdminPage() {
       if (!res.ok) throw new Error('Falha ao salvar prêmio');
       setEditingPrize(null);
       await fetchPrizes();
-    } catch (e) {
-      alert('Erro ao salvar prêmio');
+    } catch (e: any) {
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Erro de Salvamento',
+        message: e.message || 'Erro ao salvar alterações no prêmio.',
+        type: 'error',
+      });
     } finally {
       setSavingPrize(false);
     }
@@ -203,7 +319,7 @@ export default function SorteioAdminPage() {
         <div className="flex items-center gap-2.5">
           {totalDrawnCount < prizes.length && (
             <button
-              onClick={handleDrawAll}
+              onClick={handleOpenDrawAllModal}
               disabled={drawingAll}
               className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all flex items-center gap-1.5"
             >
@@ -214,7 +330,7 @@ export default function SorteioAdminPage() {
 
           {totalDrawnCount > 0 && (
             <button
-              onClick={() => handleResetDraw()}
+              onClick={() => handleOpenResetModal()}
               className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs rounded-xl border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -224,10 +340,77 @@ export default function SorteioAdminPage() {
         </div>
       </div>
 
+      {/* Card de Regra de Percentual Mínimo de Vendas */}
+      {rifaInfo && rifaInfo.minSalesPercent > 0 && (
+        <div
+          className={`p-4 sm:p-6 rounded-2xl border transition-all ${
+            rifaInfo.canDraw
+              ? 'bg-emerald-500/10 border-emerald-500/30'
+              : 'bg-amber-500/10 border-amber-500/30'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3">
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg shadow-md shrink-0 ${
+                  rifaInfo.canDraw
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-amber-500 text-slate-950'
+                }`}
+              >
+                {rifaInfo.canDraw ? <Check className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                    Meta de Vendas para Liberação do Sorteio: {rifaInfo.minSalesPercent}%
+                  </h3>
+                  <span
+                    className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase ${
+                      rifaInfo.canDraw
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-amber-500 text-slate-950'
+                    }`}
+                  >
+                    {rifaInfo.canDraw ? 'Sorteio Liberado' : 'Sorteio Bloqueado'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                  {rifaInfo.canDraw
+                    ? `Parabéns! O percentual de vendas atingiu ${rifaInfo.salesPercent}% (${rifaInfo.paidCount} de ${rifaInfo.totalNumbers} bilhetes pagos). O sorteio pode ser realizado normalmente.`
+                    : `O sorteio só poderá ser realizado após atingir ${rifaInfo.minSalesPercent}% dos bilhetes pagos. No momento: ${rifaInfo.salesPercent}% (${rifaInfo.paidCount} de ${rifaInfo.totalNumbers} bilhetes pagos).`}
+                </p>
+              </div>
+            </div>
+
+            <div className="sm:text-right shrink-0">
+              <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                {rifaInfo.salesPercent}%
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 block font-bold">
+                de {rifaInfo.minSalesPercent}% exigidos
+              </span>
+            </div>
+          </div>
+
+          {/* Barra de Progresso da Meta */}
+          <div className="mt-4 w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${
+                rifaInfo.canDraw ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+              style={{
+                width: `${Math.min(100, Math.round((rifaInfo.salesPercent / rifaInfo.minSalesPercent) * 100))}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Card de Status dos Contemplados */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md shrink-0">
             {totalDrawnCount}/{prizes.length}
           </div>
           <div>
@@ -257,7 +440,7 @@ export default function SorteioAdminPage() {
         </div>
       )}
 
-      {/* Grid dos 4 Prêmios */}
+      {/* Grid dos Prêmios */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {prizes.map((p) => {
           const isWinner = Boolean(p.winnerTicketId && p.winnerTicket);
@@ -293,7 +476,7 @@ export default function SorteioAdminPage() {
                   <div className="absolute top-3 right-3 flex items-center gap-1.5">
                     {isWinner && (
                       <button
-                        onClick={() => handleResetDraw(p.id)}
+                        onClick={() => handleOpenResetModal(p.id, p.position)}
                         className="p-2 rounded-xl bg-red-600/90 hover:bg-red-600 text-white transition-colors shadow-md text-xs font-bold flex items-center gap-1"
                         title="Reiniciar este sorteio"
                       >
@@ -312,11 +495,11 @@ export default function SorteioAdminPage() {
                 </div>
 
                 <div className="p-6 space-y-4">
-                  <div>
-                    <h3 className="font-black text-lg text-slate-900 dark:text-white">
+                  <div className="min-w-0">
+                    <h3 className="font-black text-lg text-slate-900 dark:text-white break-words">
                       {p.title}
                     </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 break-words line-clamp-3">
                       {p.description}
                     </p>
                     {p.value && (
@@ -328,7 +511,7 @@ export default function SorteioAdminPage() {
 
                   {/* Informações do Nome Contemplado */}
                   {isWinner ? (
-                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 overflow-hidden">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black text-sm">
                           <Sparkles className="w-4 h-4" />
@@ -339,13 +522,13 @@ export default function SorteioAdminPage() {
                         </span>
                       </div>
                       <div className="text-xs space-y-1 text-slate-800 dark:text-slate-200">
-                        <p className="text-base font-black text-slate-900 dark:text-white">
+                        <p className="text-base font-black text-slate-900 dark:text-white break-words">
                           🏆 {p.winnerTicket?.displayName}
                         </p>
-                        <p>
+                        <p className="break-words">
                           <strong>Ganhador(a):</strong> {p.winnerTicket?.buyerName}
                         </p>
-                        <p>
+                        <p className="break-words">
                           <strong>Telefone / WhatsApp:</strong> {p.winnerTicket?.buyerPhone}
                         </p>
                         <p className="text-[10px] text-slate-500">
@@ -371,7 +554,7 @@ export default function SorteioAdminPage() {
                   >
                     {isDrawing ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></div>
+                        <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
                         <span>Sorteando {p.position}º Nome...</span>
                       </>
                     ) : (
@@ -393,7 +576,252 @@ export default function SorteioAdminPage() {
         })}
       </div>
 
-      {/* Modal de Edição do Prêmio */}
+      {/* ============================================================ */}
+      {/* MODAL 1: CONFIRMAÇÃO DO SORTEIO DE TODOS OS PRÊMIOS (SISTEMA) */}
+      {/* ============================================================ */}
+      {isDrawAllModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Dice5 className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    Confirmar Sorteio dos {prizes.length} Prêmios
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Sorteio automatizado e sequencial dos prêmios
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsDrawAllModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
+              <p>
+                Deseja realizar o sorteio de <strong>TODOS OS {prizes.length} PRÊMIOS</strong> em sequência, contemplando <strong>{prizes.length} nomes/números distintos</strong>?
+              </p>
+
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Bilhetes Pagos no Sistema:</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {rifaInfo?.paidCount || 0} de {rifaInfo?.totalNumbers || 0} ({rifaInfo?.salesPercent || 0}%)
+                  </span>
+                </div>
+                {rifaInfo && rifaInfo.minSalesPercent > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Meta Mínima Definida:</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      {rifaInfo.minSalesPercent}% (Atingida ✅)
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-2">
+                  <span className="text-slate-500 dark:text-slate-400">Prêmios a Contemplar:</span>
+                  <span className="font-black text-amber-500">
+                    {prizes.filter((p) => !p.winnerTicketId).length} prêmios pendentes
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                🔒 O sorteio utiliza algoritmo criptográfico e todos os nomes contemplados serão registrados no módulo de auditoria com data e hora.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsDrawAllModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDrawAll}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
+              >
+                <Dice5 className="w-4 h-4" />
+                <span>Confirmar e Sortear Agora</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL 2: BLOQUEIO POR META MÍNIMA DE VENDAS NÃO ATINGIDA     */}
+      {/* ============================================================ */}
+      {salesBlockedModal?.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Meta Mínima de Vendas Não Atingida
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Condição obrigatória para realização do sorteio
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
+              <p>
+                O sorteio desta rifa está configurado para ser realizado apenas quando atingir ou ultrapassar <strong>{salesBlockedModal.minPercent}%</strong> dos bilhetes vendidos e pagos.
+              </p>
+
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-600 dark:text-slate-400">Percentual Atual:</span>
+                  <span className="font-black text-amber-600 dark:text-amber-400 text-sm">
+                    {salesBlockedModal.currentPercent}% ({salesBlockedModal.paidCount} de {salesBlockedModal.totalNumbers} pagos)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-600 dark:text-slate-400">Meta Exigida:</span>
+                  <span className="font-black text-slate-900 dark:text-white text-sm">
+                    {salesBlockedModal.minPercent}%
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden mt-1">
+                  <div
+                    className="bg-amber-500 h-full"
+                    style={{
+                      width: `${Math.min(100, Math.round((salesBlockedModal.currentPercent / salesBlockedModal.minPercent) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <p className="text-slate-500 dark:text-slate-400">
+                Aguarde o recebimento e aprovação de novos bilhetes ou edite a rifa caso deseje flexibilizar o percentual mínimo.
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setSalesBlockedModal(null)}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-950 font-bold text-xs transition-colors"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL 3: CONFIRMAÇÃO DE REINÍCIO DE SORTEIOS                 */}
+      {/* ============================================================ */}
+      {resetModalData?.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Confirmar Reinício do Sorteio
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {resetModalData.prizePosition
+                    ? `Reiniciar ${resetModalData.prizePosition}º Prêmio`
+                    : 'Reiniciar Todos os Prêmios'}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {resetModalData.prizePosition
+                ? `Tem certeza que deseja reiniciar o sorteio do ${resetModalData.prizePosition}º prêmio? O bilhete contemplado será desvinculado e o prêmio ficará disponível para novo sorteio.`
+                : 'Tem certeza que deseja REINICIAR O SORTEIO DE TODOS OS PRÊMIOS? Todos os contemplados atuais serão desvinculados da rifa.'}
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setResetModalData(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg shadow-rose-600/20 transition-all flex items-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Sim, Reiniciar Sorteio</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL 4: FEEDBACK / MENSAGENS GERAIS DO SISTEMA              */}
+      {/* ============================================================ */}
+      {feedbackModal?.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  feedbackModal.type === 'success'
+                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                    : feedbackModal.type === 'error'
+                    ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400'
+                    : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {feedbackModal.type === 'success' ? (
+                  <CheckCircle2 className="w-5 h-5" />
+                ) : (
+                  <AlertCircle className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  {feedbackModal.title}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {feedbackModal.message}
+            </p>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setFeedbackModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-950 font-bold text-xs transition-colors"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL 5: EDIÇÃO DO PRÊMIO                                    */}
+      {/* ============================================================ */}
       {editingPrize && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-4">

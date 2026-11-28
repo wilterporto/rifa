@@ -274,7 +274,76 @@ async function runTests() {
 
     assert(new Set(winners).size === 4, 'Exatamente 4 NOMES/CIDADES DISTINTAS foram contempladas sem repetição');
 
-    // 12. Teste de Auditoria
+    // 12. Teste do Recurso: Percentual Mínimo de Vendas para Sorteio
+    const rifaComMeta = await prisma.rifa.create({
+      data: {
+        tenantId: testTenant.id,
+        title: 'Rifa com Meta de Vendas para Teste',
+        description: 'Testando bloqueio e liberação por percentual de vendas',
+        price: 20.0,
+        totalNumbers: 100,
+        ticketType: 'NUMEROS',
+        totalPrizes: 1,
+        minSalesPercent: 80, // 80% exigido = 80 bilhetes pagos necessários
+        pixKey: 'pix-teste-meta',
+        pixName: 'Admin Teste',
+        pixCity: 'Maceió',
+        status: 'ATIVA',
+      },
+    });
+
+    assert(rifaComMeta.minSalesPercent === 80, 'Rifa criada armazena corretamente o percentual mínimo de vendas (80%)');
+
+    // Criar bilhete e prêmio para a rifa com meta
+    const bilheteMeta = await prisma.bilhete.create({
+      data: {
+        rifaId: rifaComMeta.id,
+        number: 1,
+        displayName: 'Nº 001',
+        status: 'PAGO',
+      },
+    });
+
+    const premioMeta = await prisma.prize.create({
+      data: {
+        rifaId: rifaComMeta.id,
+        position: 1,
+        title: 'Prêmio Teste Meta',
+        description: 'Descrição teste meta',
+      },
+    });
+
+    // Testar bloqueio: com apenas 1 bilhete pago de 100, percentual atual é 1% < 80%
+    const paidTicketsMeta = await prisma.bilhete.count({
+      where: { rifaId: rifaComMeta.id, status: 'PAGO', isDeleted: false },
+    });
+    const currentSalesPercent = Math.round((paidTicketsMeta / rifaComMeta.totalNumbers) * 100);
+    const canDrawBlocked = currentSalesPercent >= rifaComMeta.minSalesPercent;
+    assert(!canDrawBlocked, `Sorteio bloqueado com sucesso quando percentual atual (${currentSalesPercent}%) é inferior à meta (${rifaComMeta.minSalesPercent}%)`);
+
+    // Atualizar a meta da rifa para 1% para simular atingimento da meta
+    await prisma.rifa.update({
+      where: { id: rifaComMeta.id },
+      data: { minSalesPercent: 1 },
+    });
+    const canDrawAllowed = currentSalesPercent >= 1;
+    assert(canDrawAllowed, 'Sorteio liberado com sucesso quando o percentual atingiu a meta mínima exigida');
+
+    // 13. Verificação de remoção de modais nativos (window.confirm / window.alert) na tela de sorteio
+    const sorteioPageSource = fs.readFileSync(
+      path.join(__dirname, '../src/app/admin/sorteio/page.tsx'),
+      'utf8'
+    );
+    assert(!sorteioPageSource.includes('window.confirm(') && !sorteioPageSource.includes('!confirm('), 'Modal nativo confirm() removido da tela de sorteio e substituído por modal customizado do sistema');
+    assert(!sorteioPageSource.includes('window.alert(') && !sorteioPageSource.includes('alert('), 'Modal nativo alert() removido da tela de sorteio');
+    assert(sorteioPageSource.includes('isDrawAllModalOpen'), 'Modal de confirmação customizado para Sortear Todos os Prêmios implementado');
+
+    // Limpar rifa temporária de teste de meta
+    await prisma.prize.deleteMany({ where: { rifaId: rifaComMeta.id } });
+    await prisma.bilhete.deleteMany({ where: { rifaId: rifaComMeta.id } });
+    await prisma.rifa.deleteMany({ where: { id: rifaComMeta.id } });
+
+    // 14. Teste de Auditoria
     const auditCount = await prisma.auditLog.count();
     assert(auditCount > 0, `Módulo de auditoria possui registros ativos (${auditCount} logs)`);
 

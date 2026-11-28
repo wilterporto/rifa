@@ -84,6 +84,28 @@ export async function POST(req: NextRequest) {
 
       if (!rifa) return NextResponse.json({ error: 'Rifa não encontrada' }, { status: 404 });
 
+      // Validação obrigatória do percentual mínimo de vendas para realização do sorteio
+      const paidTicketsCount = await prisma.bilhete.count({
+        where: {
+          rifaId: rifa.id,
+          status: 'PAGO',
+          isDeleted: false,
+        },
+      });
+      const currentSalesPercent = Math.round((paidTicketsCount / (rifa.totalNumbers || 1)) * 100);
+      if (rifa.minSalesPercent > 0 && currentSalesPercent < rifa.minSalesPercent) {
+        return NextResponse.json(
+          {
+            error: `O sorteio não pode ser realizado. A meta mínima de vendas definida para esta rifa é de ${rifa.minSalesPercent}%, mas o percentual atual é de apenas ${currentSalesPercent}% (${paidTicketsCount} de ${rifa.totalNumbers} bilhetes pagos).`,
+            minSalesPercent: rifa.minSalesPercent,
+            currentSalesPercent,
+            paidTicketsCount,
+            totalNumbers: rifa.totalNumbers,
+          },
+          { status: 400 }
+        );
+      }
+
       // Buscar todos os bilhetes elegíveis
       const allEligible = await prisma.bilhete.findMany({
         where: {
@@ -174,6 +196,28 @@ export async function POST(req: NextRequest) {
     if (prize.winnerTicketId) {
       return NextResponse.json(
         { error: 'Este prêmio já foi sorteado! Para sortear novamente, reinicie este sorteio.' },
+        { status: 400 }
+      );
+    }
+
+    // Validação obrigatória do percentual mínimo de vendas para realização do sorteio
+    const paidTicketsCount = await prisma.bilhete.count({
+      where: {
+        rifaId: prize.rifa.id,
+        status: 'PAGO',
+        isDeleted: false,
+      },
+    });
+    const currentSalesPercent = Math.round((paidTicketsCount / (prize.rifa.totalNumbers || 1)) * 100);
+    if (prize.rifa.minSalesPercent > 0 && currentSalesPercent < prize.rifa.minSalesPercent) {
+      return NextResponse.json(
+        {
+          error: `O sorteio deste prêmio não pode ser realizado. A meta mínima de vendas definida para a rifa é de ${prize.rifa.minSalesPercent}%, mas o percentual atual é de apenas ${currentSalesPercent}% (${paidTicketsCount} de ${prize.rifa.totalNumbers} bilhetes pagos).`,
+          minSalesPercent: prize.rifa.minSalesPercent,
+          currentSalesPercent,
+          paidTicketsCount,
+          totalNumbers: prize.rifa.totalNumbers,
+        },
         { status: 400 }
       );
     }

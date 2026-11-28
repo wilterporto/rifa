@@ -54,6 +54,7 @@ export default function GerenciarRifasPage() {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('20.00');
   const [totalNumbers, setTotalNumbers] = useState<number>(TicketQuantityOption.QTY_200);
+  const [minSalesPercent, setMinSalesPercent] = useState<number>(80);
   const [ticketType, setTicketType] = useState<TicketType>(TicketType.NOMES);
   const [namingTheme, setNamingTheme] = useState<NamingTheme>(NamingTheme.CIDADES_DIFERENTES_BRASIL);
   const [totalPrizes, setTotalPrizes] = useState<number>(4);
@@ -134,6 +135,7 @@ export default function GerenciarRifasPage() {
           description,
           price: parseFloat(price),
           totalNumbers,
+          minSalesPercent: Number(minSalesPercent),
           ticketType,
           namingTheme: ticketType === TicketType.NOMES ? namingTheme : null,
           totalPrizes,
@@ -362,15 +364,16 @@ export default function GerenciarRifasPage() {
                       <td className="px-4 py-4 text-center">
                         <div className="text-xs font-medium">
                           <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                            {rifa.stats?.pagos || 0} pagos
+                            {rifa.stats?.pagos || 0} pagos ({rifa.stats?.salesPercent || 0}%)
                           </span>{' '}
                           •{' '}
                           <span className="text-amber-600 dark:text-amber-400">
                             {rifa.stats?.reservados || 0} res.
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">
-                          {rifa.stats?.disponiveis || 0} disponíveis
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Meta Sorteio: <strong className={rifa.stats?.canDraw ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>{rifa.minSalesPercent || 0}%</strong>
+                          {rifa.stats?.canDraw ? ' (Atingida)' : ' (Pendente)'}
                         </div>
                       </td>
 
@@ -550,6 +553,49 @@ export default function GerenciarRifasPage() {
                       ))}
                     </select>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Percentual Mínimo de Vendas para Realizar o Sorteio (%) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="relative w-full sm:w-44">
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        required
+                        value={minSalesPercent}
+                        onChange={(e) => setMinSalesPercent(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1)))}
+                        className="w-full pl-4 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none font-bold"
+                      />
+                      <span className="absolute right-3.5 top-2.5 text-sm text-slate-400 font-bold">
+                        %
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs text-slate-400 font-medium mr-1">Sugestões:</span>
+                      {[50, 70, 80, 90, 100].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setMinSalesPercent(preset)}
+                          className={`px-3 py-1.5 text-xs rounded-xl font-bold border transition-all ${
+                            minSalesPercent === preset
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {preset}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                    O sorteio só poderá ser realizado caso o percentual de bilhetes pagos atinja ou ultrapasse esse valor (ex: com 80%, em uma rifa de 200 nomes são necessários ao menos 160 nomes pagos).
+                  </p>
                 </div>
               </div>
 

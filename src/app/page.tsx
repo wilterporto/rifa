@@ -60,6 +60,7 @@ interface RifaData {
   ticketType?: string;
   namingTheme?: string | null;
   totalPrizes?: number;
+  minSalesPercent?: number;
   pixKey: string;
   pixType: string;
   pixName: string;
@@ -343,29 +344,29 @@ export default function PublicRifaPage() {
                 </p>
 
                 <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 max-w-2xl">
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Valor por Nome
                     </span>
-                    <span className="text-xl sm:text-3xl font-black text-white">
+                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-white block truncate">
                       {formatCurrency(data.price)}
                     </span>
                   </div>
 
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Total
                     </span>
-                    <span className="text-xl sm:text-3xl font-black text-white">
+                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-white block truncate">
                       {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
                     </span>
                   </div>
 
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Prêmios
                     </span>
-                    <span className="text-xl sm:text-3xl font-black text-amber-300">
+                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-amber-300 block truncate">
                       {data.prizes.length} Contemplados
                     </span>
                   </div>
@@ -425,16 +426,16 @@ export default function PublicRifaPage() {
                           )}
                         </div>
 
-                        <div className="p-4 space-y-2">
-                          <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug">
+                        <div className="p-4 space-y-2 min-w-0">
+                          <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug break-words">
                             {prize.title}
                           </h3>
-                          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 break-words">
                             {prize.description}
                           </p>
 
                           {prize.value && (
-                            <div className="pt-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                            <div className="pt-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate">
                               Valor Estimado: {formatCurrency(prize.value)}
                             </div>
                           )}
@@ -442,21 +443,21 @@ export default function PublicRifaPage() {
                       </div>
 
                       {/* Exibição do Nome Contemplado */}
-                      <div className="p-4 pt-0">
+                      <div className="p-4 pt-0 min-w-0">
                         {isContemplated && prize.winnerInfo ? (
-                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs space-y-1">
-                            <span className="text-[10px] uppercase font-black tracking-wider text-amber-700 dark:text-amber-400 block">
+                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs space-y-1 min-w-0 overflow-hidden">
+                            <span className="text-[10px] uppercase font-black tracking-wider text-amber-700 dark:text-amber-400 block truncate">
                               🎉 Nome Contemplado:
                             </span>
-                            <div className="font-black text-slate-900 dark:text-white text-sm">
+                            <div className="font-black text-slate-900 dark:text-white text-sm truncate" title={`${prize.winnerInfo.displayName} (#${prize.winnerInfo.number})`}>
                               {prize.winnerInfo.displayName} (#{prize.winnerInfo.number})
                             </div>
-                            <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium truncate" title={`Ganhador: ${prize.winnerInfo.buyerName}`}>
                               Ganhador: {prize.winnerInfo.buyerName}
                             </div>
                           </div>
                         ) : (
-                          <div className="text-[11px] text-slate-400 italic">
+                          <div className="text-[11px] text-slate-400 italic truncate">
                             Aguardando sorteio do {prize.position}º prêmio
                           </div>
                         )}
@@ -577,6 +578,28 @@ export default function PublicRifaPage() {
                   <span className="text-[11px] text-center text-slate-500 dark:text-slate-400 block font-medium">
                     {Math.round(((reservedCount + paidCount) / (data.totalNumbers || 200)) * 100)}% já marcados
                   </span>
+
+                  {Boolean(data.minSalesPercent && data.minSalesPercent > 0) && (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-600 dark:text-slate-400 font-semibold flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5 text-amber-500" /> Meta para Sorteio:
+                        </span>
+                        <span
+                          className={`font-black ${
+                            Math.round((paidCount / (data.totalNumbers || 200)) * 100) >= (data.minSalesPercent || 0)
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {data.minSalesPercent}%{' '}
+                          {Math.round((paidCount / (data.totalNumbers || 200)) * 100) >= (data.minSalesPercent || 0)
+                            ? '🎉 Atingida!'
+                            : `(Atual: ${Math.round((paidCount / (data.totalNumbers || 200)) * 100)}%)`}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
@@ -679,7 +702,7 @@ export default function PublicRifaPage() {
                       key={bilhete.id}
                       onClick={() => toggleSelectCity(bilhete)}
                       disabled={!isDisponivel}
-                      className={`relative p-2.5 sm:p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[6.5rem] sm:h-28 group ${
+                      className={`relative p-2.5 sm:p-3 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[5.5rem] sm:min-h-[6.5rem] h-auto overflow-hidden group min-w-0 ${
                         isContemplado
                           ? 'bg-amber-500/10 border-amber-500 shadow-md shadow-amber-500/20 ring-2 ring-amber-500/30'
                           : isSelected
@@ -691,34 +714,34 @@ export default function PublicRifaPage() {
                           : 'bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-75'
                       }`}
                     >
-                      <div className="flex items-center justify-between w-full">
-                        <span className="text-xs font-mono font-bold text-slate-400 group-hover:text-emerald-500 transition-colors">
+                      <div className="flex items-center justify-between gap-1 w-full min-w-0">
+                        <span className="text-[11px] sm:text-xs font-mono font-bold text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0">
                           #{bilhete.number}
                         </span>
 
                         {isContemplado ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black shadow-sm flex items-center gap-1">
-                            <Crown className="w-3 h-3" />
-                            <span>{bilhete.winningPrizePosition}º Prêmio</span>
+                          <span className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black shadow-sm flex items-center gap-1 shrink-0 max-w-[75%] truncate">
+                            <Crown className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{bilhete.winningPrizePosition}º Prêmio</span>
                           </span>
                         ) : isSelected ? (
-                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Selecionada
+                          <span className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black flex items-center gap-1 shrink-0">
+                            <Check className="w-3 h-3 shrink-0" /> <span className="truncate">Selecionada</span>
                           </span>
                         ) : (
                           <>
                             {isDisponivel && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
+                              <span className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold shrink-0 truncate">
                                 Disponível
                               </span>
                             )}
                             {isReservado && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold shrink-0 truncate">
                                 Aguardando
                               </span>
                             )}
                             {isPago && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold">
+                              <span className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold shrink-0 truncate">
                                 Pago
                               </span>
                             )}
@@ -726,29 +749,33 @@ export default function PublicRifaPage() {
                         )}
                       </div>
 
-                      <div>
+                      <div className="w-full min-w-0 mt-1.5">
                         {/* Nome da Cidade seguida do UF */}
                         <div
-                          className={`font-extrabold text-sm truncate ${
+                          className={`font-black text-xs sm:text-sm truncate w-full min-w-0 block ${
                             isContemplado
                               ? 'text-amber-600 dark:text-amber-300'
                               : isSelected
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
                           }`}
+                          title={bilhete.displayName}
                         >
                           {bilhete.displayName}
                         </div>
 
                         {bilhete.buyerName && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {isContemplado ? '🏆 Contemplado: ' : 'Por: '}
+                          <div
+                            className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate w-full min-w-0 block mt-0.5"
+                            title={bilhete.buyerName}
+                          >
+                            {isContemplado ? '🏆 ' : 'Por: '}
                             {bilhete.buyerName}
                           </div>
                         )}
                         {isDisponivel && (
-                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
-                            {isSelected ? '✓ Clique para desmarcar' : '+ Clique para escolher'}
+                          <div className="text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold truncate w-full min-w-0 block mt-0.5">
+                            {isSelected ? '✓ Selecionada' : '+ Escolher'}
                           </div>
                         )}
                       </div>

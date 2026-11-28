@@ -114,6 +114,7 @@ export async function GET() {
         ticketType: rifa.ticketType,
         namingTheme: rifa.namingTheme,
         totalPrizes: rifa.totalPrizes,
+        minSalesPercent: rifa.minSalesPercent || 0,
         pixKey: rifa.pixKey,
         pixType: rifa.pixType,
         pixName: rifa.pixName,
