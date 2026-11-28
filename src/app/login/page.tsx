@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sparkles, Lock, Mail, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Sparkles, Lock, Mail, AlertCircle, ArrowRight } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 
 export default function LoginPage() {
@@ -37,11 +37,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleUseCredentials = (userEmail: string, userPass: string) => {
-    setEmail(userEmail);
-    setPassword(userPass);
   };
 
   return (
@@ -123,41 +118,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Credenciais para Teste Rápido */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              Credenciais de Demonstração:
-            </span>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => handleUseCredentials('superadmin@rifa.com.br', 'SuperAdmin@2026')}
-                className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-left transition-colors font-medium"
-              >
-                <div className="font-bold flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Superadmin
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  superadmin@rifa.com.br
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUseCredentials('admin@rifa.com.br', 'Admin@2026')}
-                className="p-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-left transition-colors font-medium"
-              >
-                <div className="font-bold flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> Admin Tenant
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  admin@rifa.com.br
-                </div>
-              </button>
-            </div>
-          </div>
         </div>
 
         <div className="text-center mt-6">

@@ -264,8 +264,27 @@ async function main() {
   // 2. Senhas
   const superPassword = await bcrypt.hash('SuperAdmin@2026', 10);
   const adminPassword = await bcrypt.hash('Admin@2026', 10);
+  const wilterPassword = await bcrypt.hash('Wpp@150041', 10);
 
-  // 3. Superadmin
+  // 3. Administrador Geral (Wilter Porto)
+  const superadminGeral = await prisma.user.upsert({
+    where: { email: 'wilter.porto@gmail.com' },
+    update: {
+      name: 'Wilter Porto',
+      password: wilterPassword,
+      role: 'SUPERADMIN',
+    },
+    create: {
+      name: 'Wilter Porto',
+      email: 'wilter.porto@gmail.com',
+      password: wilterPassword,
+      role: 'SUPERADMIN',
+      lastLoginAt: new Date(),
+    },
+  });
+  console.log(`Administrador Geral verificado: ${superadminGeral.email} (${superadminGeral.name})`);
+
+  // 3.1. Superadmin Padrão
   const superadmin = await prisma.user.upsert({
     where: { email: 'superadmin@rifa.com.br' },
     update: {},

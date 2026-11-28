@@ -55,15 +55,6 @@ Para o passo a passo completo de versionamento no GitHub, configuração do repo
 
 ---
 
-## 🔑 Credenciais de Demonstração
-
-| Perfil | E-mail | Senha Padrão | Escopo de Acesso |
-|---|---|---|---|
-| **Superadmin (Acesso Global)** | `superadmin@rifa.com.br` | `SuperAdmin@2026` | Painel global, auditoria completa e gestão de tenants |
-| **Admin do Tenant** | `admin@rifa.com.br` | `Admin@2026` | Gestão de bilhetes, aprovação em lote e sorteio dos 4 prêmios |
-
----
-
 ## 🚀 Como Executar Localmente
 
 ```bash
