@@ -34,8 +34,65 @@ export async function GET(req: NextRequest) {
 
   const totalPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
 
+  // Calcula estatísticas de bilhetes vendidos, % de vendas e % faltante para cada tenant
+  const tenantsComMetricas = await Promise.all(
+    tenants.map(async (t) => {
+      const rifas = await prisma.rifa.findMany({
+        where: { tenantId: t.id, isDeleted: false },
+        select: { id: true, totalNumbers: true },
+      });
+
+      const rifaIds = rifas.map((r) => r.id);
+      let totalTickets = 0;
+      let soldTickets = 0;
+      let reservedTickets = 0;
+      let availableTickets = 0;
+
+      if (rifaIds.length > 0) {
+        const [totalCount, pagosCount, reservadosCount, disponiveisCount] = await Promise.all([
+          prisma.bilhete.count({
+            where: { rifaId: { in: rifaIds }, isDeleted: false },
+          }),
+          prisma.bilhete.count({
+            where: { rifaId: { in: rifaIds }, status: 'PAGO', isDeleted: false },
+          }),
+          prisma.bilhete.count({
+            where: { rifaId: { in: rifaIds }, status: 'RESERVADO', isDeleted: false },
+          }),
+          prisma.bilhete.count({
+            where: { rifaId: { in: rifaIds }, status: 'DISPONIVEL', isDeleted: false },
+          }),
+        ]);
+
+        totalTickets = totalCount;
+        soldTickets = pagosCount;
+        reservedTickets = reservadosCount;
+        availableTickets = disponiveisCount;
+      }
+
+      const salesPercent = totalTickets > 0
+        ? Number(((soldTickets / totalTickets) * 100).toFixed(1))
+        : 0;
+      const remainingPercent = Number(Math.max(0, 100 - salesPercent).toFixed(1));
+      const remainingTickets = Math.max(0, totalTickets - soldTickets);
+
+      return {
+        ...t,
+        stats: {
+          totalTickets,
+          soldTickets,
+          reservedTickets,
+          availableTickets,
+          salesPercent,
+          remainingPercent,
+          remainingTickets,
+        },
+      };
+    })
+  );
+
   return NextResponse.json({
-    tenants,
+    tenants: tenantsComMetricas,
     pagination: {
       page,
       pageSize: PAGE_SIZE,

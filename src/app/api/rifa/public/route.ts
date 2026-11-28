@@ -104,6 +104,16 @@ export async function GET() {
       winnerInfo: p.winnerTicketId ? winningTicketsMap[p.winnerTicketId] || null : null,
     }));
 
+    // Estatísticas de vendas consolidadas da rifa
+    const totalCount = rifa.totalNumbers || rifa.bilhetes.length || 200;
+    const paidCount = rifa.bilhetes.filter((b) => b.status === 'PAGO').length;
+    const reservedCount = rifa.bilhetes.filter((b) => b.status === 'RESERVADO').length;
+    const availableCount = rifa.bilhetes.filter((b) => b.status === 'DISPONIVEL').length;
+
+    const salesPercent = totalCount > 0 ? Number(((paidCount / totalCount) * 100).toFixed(1)) : 0;
+    const remainingPercent = Number(Math.max(0, 100 - salesPercent).toFixed(1));
+    const remainingTickets = Math.max(0, totalCount - paidCount);
+
     return NextResponse.json({
       rifa: {
         id: rifa.id,
@@ -121,6 +131,15 @@ export async function GET() {
         pixCity: rifa.pixCity,
         prizes: safePrizes,
         bilhetes: safeBilhetes,
+        stats: {
+          total: totalCount,
+          soldTickets: paidCount,
+          reservedTickets: reservedCount,
+          availableTickets: availableCount,
+          salesPercent,
+          remainingPercent,
+          remainingTickets,
+        },
       },
     });
   } catch (error) {

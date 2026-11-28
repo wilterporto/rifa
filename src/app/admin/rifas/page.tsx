@@ -362,16 +362,38 @@ export default function GerenciarRifasPage() {
                       </td>
 
                       <td className="px-4 py-4 text-center">
-                        <div className="text-xs font-medium">
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                            {rifa.stats?.pagos || 0} pagos ({rifa.stats?.salesPercent || 0}%)
-                          </span>{' '}
-                          •{' '}
-                          <span className="text-amber-600 dark:text-amber-400">
-                            {rifa.stats?.reservados || 0} res.
-                          </span>
+                        <div className="text-xs font-medium space-y-1">
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {rifa.stats?.pagos || 0} de {rifa.totalNumbers} vendidos
+                          </div>
+                          <div className="flex items-center justify-center gap-1.5 text-[11px]">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                              {rifa.stats?.salesPercent || 0}% vendas
+                            </span>
+                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                            <span className="text-amber-600 dark:text-amber-400 font-bold">
+                              {rifa.stats?.remainingPercent ?? Math.max(0, 100 - (rifa.stats?.salesPercent || 0))}% faltante
+                            </span>
+                          </div>
+                          {Boolean(rifa.stats?.reservados) && (
+                            <div className="text-[10px] text-amber-500 font-medium">
+                              +{rifa.stats?.reservados} aguardando confirmação
+                            </div>
+                          )}
+                          <div className="w-24 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mx-auto flex mt-1">
+                            <div
+                              className="bg-emerald-500 h-full"
+                              style={{ width: `${Math.min(100, rifa.stats?.salesPercent || 0)}%` }}
+                              title={`${rifa.stats?.salesPercent || 0}% vendas`}
+                            ></div>
+                            <div
+                              className="bg-amber-400/50 h-full"
+                              style={{ width: `${Math.min(100, rifa.stats?.remainingPercent ?? (100 - (rifa.stats?.salesPercent || 0)))}%` }}
+                              title={`${rifa.stats?.remainingPercent ?? (100 - (rifa.stats?.salesPercent || 0))}% faltante`}
+                            ></div>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                           Meta Sorteio: <strong className={rifa.stats?.canDraw ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>{rifa.minSalesPercent || 0}%</strong>
                           {rifa.stats?.canDraw ? ' (Atingida)' : ' (Pendente)'}
                         </div>

@@ -12,6 +12,10 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
+  TrendingUp,
+  Percent,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 
@@ -23,6 +27,15 @@ interface Tenant {
   _count: {
     users: number;
     rifas: number;
+  };
+  stats?: {
+    totalTickets: number;
+    soldTickets: number;
+    reservedTickets: number;
+    availableTickets: number;
+    salesPercent: number;
+    remainingPercent: number;
+    remainingTickets: number;
   };
 }
 
@@ -111,6 +124,13 @@ export default function TenantsAdminPage() {
     }
   };
 
+  const totalBilhetesVendidos = tenants.reduce((acc, t) => acc + (t.stats?.soldTickets || 0), 0);
+  const totalBilhetesGerais = tenants.reduce((acc, t) => acc + (t.stats?.totalTickets || 0), 0);
+  const percentualVendasGeral = totalBilhetesGerais > 0
+    ? Number(((totalBilhetesVendidos / totalBilhetesGerais) * 100).toFixed(1))
+    : 0;
+  const percentualFaltanteGeral = Number(Math.max(0, 100 - percentualVendasGeral).toFixed(1));
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -121,7 +141,7 @@ export default function TenantsAdminPage() {
             Organizações & Multitenancy
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Tela exclusiva para o Superadmin. Gerencie as organizações e seus ambientes isolados.
+            Tela exclusiva para o Superadmin. Gerencie as organizações e acompanhe as vendas e o percentual faltante de cada ambiente.
           </p>
         </div>
 
@@ -132,6 +152,63 @@ export default function TenantsAdminPage() {
           <Plus className="w-4 h-4" />
           <span>Nova Organização (Tenant)</span>
         </button>
+      </div>
+
+      {/* Cards de Métricas de Vendas e Faltante Multitenant */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Bilhetes Vendidos
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">
+              {totalBilhetesVendidos}{' '}
+              <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
+                / {totalBilhetesGerais} total
+              </span>
+            </div>
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5 block">
+              {totalBilhetesGerais - totalBilhetesVendidos} bilhetes disponíveis
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Ticket className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Percentual de Vendas
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+              {percentualVendasGeral}%
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 block">
+              Taxa de conversão consolidada
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Percentual Faltante
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-amber-500 mt-1">
+              {percentualFaltanteGeral}%
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 block">
+              Restante para meta de 100%
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+            <Clock className="w-6 h-6" />
+          </div>
+        </div>
       </div>
 
       {feedbackMessage && (
@@ -157,8 +234,11 @@ export default function TenantsAdminPage() {
               <tr>
                 <th className="px-5 py-3.5">Nome do Tenant</th>
                 <th className="px-5 py-3.5">Slug (Identificador)</th>
-                <th className="px-5 py-3.5">Usuários Vinculados</th>
-                <th className="px-5 py-3.5">Rifas Vinculadas</th>
+                <th className="px-5 py-3.5">Usuários</th>
+                <th className="px-5 py-3.5">Rifas</th>
+                <th className="px-5 py-3.5">Bilhetes Vendidos</th>
+                <th className="px-5 py-3.5 text-center">% Vendas</th>
+                <th className="px-5 py-3.5 text-center">% Faltante</th>
                 <th className="px-5 py-3.5">Criado em</th>
                 <th className="px-5 py-3.5 text-right">Ação</th>
               </tr>
@@ -166,14 +246,14 @@ export default function TenantsAdminPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
                     <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                     Carregando tenants...
                   </td>
                 </tr>
               ) : tenants.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
                     Nenhum tenant cadastrado.
                   </td>
                 </tr>
@@ -197,6 +277,41 @@ export default function TenantsAdminPage() {
                         <Ticket className="w-3.5 h-3.5 text-slate-400" />
                         {t._count.rifas}
                       </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs">
+                      <div className="font-bold text-slate-900 dark:text-white">
+                        {t.stats?.soldTickets || 0}{' '}
+                        <span className="text-slate-400 font-normal">
+                          / {t.stats?.totalTickets || 0}
+                        </span>
+                      </div>
+                      {Boolean(t.stats?.reservedTickets) && (
+                        <span className="text-[10px] text-amber-500 font-medium">
+                          +{t.stats?.reservedTickets} aguardando
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                        {t.stats?.salesPercent || 0}%
+                      </span>
+                      <div className="w-16 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mx-auto mt-1">
+                        <div
+                          className="bg-emerald-500 h-full"
+                          style={{ width: `${Math.min(100, t.stats?.salesPercent || 0)}%` }}
+                        ></div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                        {t.stats?.remainingPercent ?? 100}%
+                      </span>
+                      <div className="w-16 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mx-auto mt-1">
+                        <div
+                          className="bg-amber-400 h-full"
+                          style={{ width: `${Math.min(100, t.stats?.remainingPercent ?? 100)}%` }}
+                        ></div>
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-500 dark:text-slate-400">
                       {formatDateTime(t.createdAt)}

@@ -25,6 +25,10 @@ import {
   Download,
   FileCheck2,
   Printer,
+  TrendingUp,
+  Percent,
+  Clock,
+  Ticket,
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import { formatCurrency } from '@/lib/utils';
@@ -287,9 +291,13 @@ export default function PublicRifaPage() {
     return matchesSearch && matchesStatus;
   });
 
+  const totalTickets = data?.totalNumbers || (data?.bilhetes || []).length || 200;
   const availableCount = (data?.bilhetes || []).filter((b) => b.status === 'DISPONIVEL').length;
   const reservedCount = (data?.bilhetes || []).filter((b) => b.status === 'RESERVADO').length;
   const paidCount = (data?.bilhetes || []).filter((b) => b.status === 'PAGO').length;
+  const salesPercent = totalTickets > 0 ? Number(((paidCount / totalTickets) * 100).toFixed(1)) : 0;
+  const remainingPercent = Number(Math.max(0, 100 - salesPercent).toFixed(1));
+  const remainingTickets = Math.max(0, totalTickets - paidCount);
   const contemplatedPrizes = (data?.prizes || []).filter((p) => p.winnerInfo);
 
   // Cidades selecionadas no momento
@@ -387,31 +395,58 @@ export default function PublicRifaPage() {
                   Escolha uma ou mais cidades inusitadas (como <strong>Quebrangulo - AL</strong>, <strong>Jacaré dos Homens - AL</strong> ou <strong>Marimbondo - AL</strong>), envie um único comprovante PIX e concorra a 4 prêmios incríveis!
                 </p>
 
-                <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 max-w-2xl">
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
+                <div className="pt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 max-w-4xl">
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Valor por Nome
                     </span>
-                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-white block truncate">
+                    <span className="text-lg sm:text-xl font-black text-white block truncate">
                       {formatCurrency(data.price)}
                     </span>
                   </div>
 
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Total
                     </span>
-                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-white block truncate">
-                      {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
+                    <span className="text-lg sm:text-xl font-black text-white block truncate">
+                      {totalTickets} {data.ticketType === 'NUMEROS' ? 'Nºs' : 'Nomes'}
                     </span>
                   </div>
 
-                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
-                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block truncate">
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-300 font-bold block truncate">
                       Prêmios
                     </span>
-                    <span className="text-xl sm:text-2xl lg:text-3xl font-black text-amber-300 block truncate">
+                    <span className="text-lg sm:text-xl font-black text-amber-300 block truncate">
                       {data.prizes.length} Contemplados
+                    </span>
+                  </div>
+
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-emerald-200 font-bold block truncate flex items-center gap-1">
+                      <Ticket className="w-3 h-3 text-emerald-300 shrink-0" /> Bilhetes Vendidos
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-white block truncate">
+                      {paidCount} de {totalTickets}
+                    </span>
+                  </div>
+
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-teal-500/20 backdrop-blur-md border border-teal-400/30 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-teal-200 font-bold block truncate flex items-center gap-1">
+                      <TrendingUp className="w-3 h-3 text-teal-300 shrink-0" /> % Vendas
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-emerald-300 block truncate">
+                      {salesPercent}%
+                    </span>
+                  </div>
+
+                  <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-amber-500/20 backdrop-blur-md border border-amber-400/30 min-w-0 overflow-hidden">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-amber-200 font-bold block truncate flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-amber-300 shrink-0" /> % Faltante
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-amber-300 block truncate">
+                      {remainingPercent}%
                     </span>
                   </div>
                 </div>
@@ -571,35 +606,68 @@ export default function PublicRifaPage() {
                   </div>
                 </div>
 
-                {/* Resumo do Status da Rifa */}
+                {/* Resumo do Status da Rifa e Métricas de Vendas */}
                 <div className="bg-slate-50 dark:bg-slate-800/40 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 flex flex-col justify-center space-y-4">
-                  <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                    Status dos {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
-                  </h4>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                      Status da Rifa ({totalTickets} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'})
+                    </h4>
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                      {salesPercent}% Vendido
+                    </span>
+                  </div>
+
+                  {/* Painel de Métricas: Vendidos, % Vendas e % Faltante */}
+                  <div className="grid grid-cols-2 gap-2 pt-1 pb-1">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                        Bilhetes Vendidos
+                      </span>
+                      <div className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                        {paidCount} <span className="text-xs font-normal text-slate-400">/ {totalTickets}</span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {salesPercent}% de vendas
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                        Percentual Faltante
+                      </span>
+                      <div className="text-base font-black text-amber-500 mt-0.5">
+                        {remainingPercent}%
+                      </div>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        {remainingTickets} restantes
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 pt-1">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold">
-                        <span className="w-3 h-3 rounded-full bg-emerald-500"></span> Disponíveis:
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Disponíveis:
                       </span>
                       <span className="font-black text-slate-900 dark:text-white">{availableCount}</span>
                     </div>
 
-                    <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="flex items-center gap-2 text-amber-500 font-semibold">
-                        <span className="w-3 h-3 rounded-full bg-amber-500"></span> Aguardando Confirmação:
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Aguardando Confirmação:
                       </span>
                       <span className="font-black text-slate-900 dark:text-white">{reservedCount}</span>
                     </div>
 
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="flex items-center gap-2 text-slate-500 dark:text-slate-400 font-semibold">
-                        <span className="w-3 h-3 rounded-full bg-slate-500"></span> Pagos & Confirmados:
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-semibold">
+                        <span className="w-2.5 h-2.5 rounded-full bg-slate-500"></span> Pagos & Confirmados:
                       </span>
                       <span className="font-black text-slate-900 dark:text-white">{paidCount}</span>
                     </div>
 
                     {contemplatedPrizes.length > 0 && (
-                      <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-200 dark:border-slate-700">
                         <span className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black">
                           <Crown className="w-3.5 h-3.5 text-amber-500" /> Contemplados:
                         </span>
@@ -610,18 +678,25 @@ export default function PublicRifaPage() {
                     )}
                   </div>
 
-                  {/* Barra de Progresso Geral */}
-                  <div className="w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
-                    <div
-                      className="bg-emerald-500 h-full transition-all duration-500"
-                      style={{
-                        width: `${Math.round(((reservedCount + paidCount) / (data.totalNumbers || 200)) * 100)}%`,
-                      }}
-                    ></div>
+                  {/* Barra de Progresso Segmentada (Vendas vs Faltante) */}
+                  <div className="space-y-1 pt-1">
+                    <div className="w-full bg-slate-200 dark:bg-slate-700 h-3 rounded-full overflow-hidden flex">
+                      <div
+                        className="bg-emerald-500 h-full transition-all duration-500"
+                        style={{ width: `${salesPercent}%` }}
+                        title={`${salesPercent}% vendidos`}
+                      ></div>
+                      <div
+                        className="bg-amber-400/60 h-full transition-all duration-500"
+                        style={{ width: `${remainingPercent}%` }}
+                        title={`${remainingPercent}% faltante`}
+                      ></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">{salesPercent}% vendidos</span>
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">{remainingPercent}% faltante</span>
+                    </div>
                   </div>
-                  <span className="text-[11px] text-center text-slate-500 dark:text-slate-400 block font-medium">
-                    {Math.round(((reservedCount + paidCount) / (data.totalNumbers || 200)) * 100)}% já marcados
-                  </span>
 
                   {Boolean(data.minSalesPercent && data.minSalesPercent > 0) && (
                     <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
@@ -631,15 +706,15 @@ export default function PublicRifaPage() {
                         </span>
                         <span
                           className={`font-black ${
-                            Math.round((paidCount / (data.totalNumbers || 200)) * 100) >= (data.minSalesPercent || 0)
+                            salesPercent >= (data.minSalesPercent || 0)
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-amber-600 dark:text-amber-400'
                           }`}
                         >
                           {data.minSalesPercent}%{' '}
-                          {Math.round((paidCount / (data.totalNumbers || 200)) * 100) >= (data.minSalesPercent || 0)
+                          {salesPercent >= (data.minSalesPercent || 0)
                             ? '🎉 Atingida!'
-                            : `(Atual: ${Math.round((paidCount / (data.totalNumbers || 200)) * 100)}%)`}
+                            : `(Atual: ${salesPercent}%)`}
                         </span>
                       </div>
                     </div>

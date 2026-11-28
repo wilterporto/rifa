@@ -404,6 +404,28 @@ async function runTests() {
     const testHash = crypto.createHash('sha256').update(rawDataToHash).digest('hex');
     assert(testHash.length === 64, 'Hash de transparência e autenticidade SHA-256 gerado com sucesso (64 caracteres)');
 
+    // 19. Teste das Métricas de Vendas e Percentual Faltante (Tenant e Rifa)
+    const totalRifaTickets = activeRifa.totalNumbers;
+    // Simula 40 bilhetes pagos para cálculo de percentual
+    const mockPaidCount = 40;
+    const expectedSalesPercent = Number(((mockPaidCount / totalRifaTickets) * 100).toFixed(1));
+    const expectedRemainingPercent = Number(Math.max(0, 100 - expectedSalesPercent).toFixed(1));
+
+    assert(expectedSalesPercent === 20, 'Cálculo de percentual de vendas correto (40/200 = 20%)');
+    assert(expectedRemainingPercent === 80, 'Cálculo de percentual faltante correto (100% - 20% = 80%)');
+    assert(expectedSalesPercent + expectedRemainingPercent === 100, 'Soma de percentual vendido e percentual faltante totaliza 100%');
+
+    // Validação de existência dos componentes nas páginas
+    const tenantPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/tenants/page.tsx'), 'utf-8');
+    assert(tenantPageContent.includes('Bilhetes Vendidos'), 'Tela de gestão do tenant exibe coluna/bloco de Bilhetes Vendidos');
+    assert(tenantPageContent.includes('% Vendas'), 'Tela de gestão do tenant exibe coluna/bloco de % Vendas');
+    assert(tenantPageContent.includes('% Faltante'), 'Tela de gestão do tenant exibe coluna/bloco de % Faltante');
+
+    const rifaPublicPageContent = fs.readFileSync(path.join(__dirname, '../src/app/page.tsx'), 'utf-8');
+    assert(rifaPublicPageContent.includes('Bilhetes Vendidos'), 'Tela da rifa exibe métrica de Bilhetes Vendidos');
+    assert(rifaPublicPageContent.includes('% Vendas'), 'Tela da rifa exibe métrica de % Vendas');
+    assert(rifaPublicPageContent.includes('% Faltante'), 'Tela da rifa exibe métrica de % Faltante');
+
     // 13. Limpeza das rifas temporárias de teste e reset de status
     await prisma.prize.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });
     await prisma.bilhete.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });

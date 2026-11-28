@@ -82,7 +82,9 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
-      const salesPercent = Math.round((pagos / (rifa.totalNumbers || 1)) * 100);
+      const salesPercent = Number(((pagos / (rifa.totalNumbers || 1)) * 100).toFixed(1));
+      const remainingPercent = Number(Math.max(0, 100 - salesPercent).toFixed(1));
+      const remainingTickets = Math.max(0, (rifa.totalNumbers || 1) - pagos);
       const canDraw = salesPercent >= (rifa.minSalesPercent || 0);
 
       return {
@@ -91,8 +93,11 @@ export async function GET(req: NextRequest) {
           disponiveis,
           reservados,
           pagos,
+          soldTickets: pagos,
+          remainingTickets,
           total: rifa._count.bilhetes,
           salesPercent,
+          remainingPercent,
           canDraw,
         },
       };
