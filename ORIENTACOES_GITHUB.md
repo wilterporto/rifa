@@ -20,27 +20,38 @@ Este documento reúne todas as orientações necessárias para versionamento no 
 
 ## 📖 Visão Geral do Projeto
 
-Sistema moderno, responsivo e seguro de rifa digital com **200 bilhetes** representados por **nomes inusitados, engraçados e desconhecidos de cidades brasileiras** no formato estrito `Cidade - UF` (como *Quebrangulo - AL*, *Jacaré dos Homens - AL*, *Marimbondo - AL*, *Passa e Fica - RN*, *Não-Me-Toque - RS*, etc.).
-
-O sistema permite a compra de múltiplos nomes em uma única transação, com envio de um único comprovante PIX, conferência em lote pelo administrador, sorteio de **4 prêmios garantidos e distintos**, e armazenamento de imagens de comprovantes diretamente no banco de dados PostgreSQL (em formato binário `bytea`), eliminando qualquer dependência do sistema de arquivos efêmero da Vercel.
+Sistema moderno, responsivo e seguro de rifa digital com suporte à criação dinâmica de rifas contendo **100, 200, 300, 400 ou 500** bilhetes, opção de **Nomes Temáticos** ou **Números Sequenciais**, catálogo expandido com 500 itens únicos para 7 temas pré-definidos (incluindo cidades curiosas com Quebrangulo - AL, Jacaré dos Homens - AL e Marimbondo - AL no topo), quantidade configurável de prêmios (1 a 10 prêmios) e armazenamento persistente de imagens no banco PostgreSQL (`bytea`).
 
 ---
 
 ## 🎯 Regras de Negócio e Funcionalidades
 
-1. **200 Nomes de Cidades:** Lista fixa com 200 cidades curiosas de todos os estados do Brasil, formatadas como `Cidade - UF`.
-2. **Valor Fixo:** R$ 20,00 por nome escolhido.
-3. **Compra de Múltiplos Nomes com Único Comprovante:**
-   - O participante pode selecionar 1, 2 ou mais nomes de cidades no grid.
-   - O sistema calcula o valor total (`quantidade * R$ 20,00`) em tempo real.
+1. **Criação de Rifas Flexível (`/admin/rifas`):**
+   - **Quantidades Permitidas:** 100, 200, 300, 400 ou 500 bilhetes.
+   - **Modo do Bilhete:** "Nomes Temáticos" ou "Números Sequenciais" (gerados de 1 até a quantidade).
+   - **7 Catálogos Temáticos Pré-definidos (500 itens únicos cada):**
+     1. `"Nomes de pessoas"` (500 nomes comuns e populares no Brasil).
+     2. `"Nomes de Cidade do Brasil"` (500 municípios de todos os estados brasileiros no formato `Cidade - UF`).
+     3. `"Nomes de carros"` (500 modelos de veículos conhecidos no país).
+     4. `"Nomes diferentes de cidades do Brasil"` (500 cidades inusitadas, mantendo as 200 originais com Quebrangulo, Jacaré dos Homens e Marimbondo no topo).
+     5. `"Nomes de animais"` (500 animais da fauna brasileira e global).
+     6. `"Nomes de pássaros"` (500 aves e pássaros).
+     7. `"Nomes povos indígenas brasileiros"` (500 etnias e povos indígenas originários).
+   - **Quantidade Configurável de Prêmios:** O criador define quantos prêmios a rifa terá (de 1 a 10 prêmios) com títulos e descrições individuais.
+   - **Preço Configurável:** Valor personalizável por bilhete (padrão R$ 20,00).
+
+2. **Compra de Múltiplos Nomes com Único Comprovante:**
+   - O participante pode selecionar 1, 2 ou mais nomes/números no grid.
+   - O sistema calcula o valor total (`quantidade * preço`) em tempo real.
    - Ao avançar, é preenchido um **único cadastro** (Nome, WhatsApp, E-mail) e anexado **um único comprovante PIX**.
    - Os bilhetes são agrupados por um `purchaseGroupId`, permitindo ao administrador aprovar ou rejeitar todos os nomes do participante de uma só vez.
-4. **Armazenamento no Banco de Dados (PostgreSQL / Vercel):**
-   - O comprovante anexado é armazenado em formato binário (`Bytes` / `bytea`) na tabela `Ticket` do PostgreSQL.
+
+3. **Armazenamento no Banco de Dados (PostgreSQL / Vercel):**
+   - O comprovante anexado é armazenado em formato binário (`Bytes` / `bytea`) na tabela `Bilhete` do PostgreSQL.
    - A exibição do comprovante é realizada pelo endpoint seguro `/api/images/bilhete/[id]` com cache privado e validação de tipos MIME.
-5. **4 Prêmios Contemplados Distintos:**
-   - A rifa contempla 4 prêmios independentes (1º, 2º, 3º e 4º lugares).
-   - O algoritmo de sorteio garante que **4 nomes distintos** sejam premiados (um participante ou cidade não pode ganhar dois prêmios na mesma rifa).
+
+4. **Sorteio Auditável com Ganhadores Distintos:**
+   - O algoritmo de sorteio garante que **cada prêmio contemple um bilhete distinto**, bloqueando repetições.
    - Os bilhetes contemplados recebem destaque com moldura dourada e selo do prêmio na página principal.
 
 ---

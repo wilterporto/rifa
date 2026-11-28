@@ -12,21 +12,30 @@ Para o passo a passo completo de versionamento no GitHub, configuração do repo
 
 ## 📋 Regras de Negócio e Funcionalidades
 
-1. **200 Nomes de Cidades Brasileiras:** Apresentação rigorosa no formato `Nome da Cidade - UF`. Destaque para nomes curiosos e desconhecidos, incluindo **Quebrangulo - AL**, **Jacaré dos Homens - AL**, **Marimbondo - AL**, **Passa e Fica - RN**, **Não-Me-Toque - RS**, etc.
-2. **Valor do Bilhete:** R$ 20,00 por nome de cidade.
-3. **Compra de Múltiplos Nomes com Único Comprovante:**
-   - O comprador pode selecionar quantos nomes desejar no grid.
-   - O sistema calcula o valor total dinamicamente (`Qtd * R$ 20,00`).
-   - Um único cadastro e um único comprovante PIX são enviados para todos os nomes escolhidos.
+1. **Criação de Novas Rifas Personalizadas (`/admin/rifas`):**
+   - **Quantidades Permitidas:** Escolha entre **100, 200, 300, 400 ou 500** bilhetes.
+   - **Formato:** Opção de bilhetes por **Nomes Temáticos** ou **Números Sequenciais** (gerados de 1 até a quantidade selecionada, ex: `Nº 001`, `Nº 002`... `Nº 500`).
+   - **Catálogos Pré-definidos (500 itens únicos cada):**
+     1. `"Nomes de pessoas"` (500 nomes populares e tradicionais brasileiros).
+     2. `"Nomes de Cidade do Brasil"` (500 principais municípios de todos os estados + DF).
+     3. `"Nomes de carros"` (500 modelos clássicos, esportivos e modernos no Brasil).
+     4. `"Nomes diferentes de cidades do Brasil"` (500 cidades curiosas, engraçadas e inusitadas, preservando Quebrangulo - AL, Jacaré dos Homens - AL, Marimbondo - AL no topo).
+     5. `"Nomes de animais"` (500 espécies da fauna brasileira e mundial).
+     6. `"Nomes de pássaros"` (500 aves e pássaros da nossa rica avifauna).
+     7. `"Nomes povos indígenas brasileiros"` (500 etnias e povos indígenas originários).
+   - **Quantidade Configurável de Prêmios:** O criador define quantos prêmios a rifa terá (de 1 a 10 prêmios) com títulos e descrições individuais.
+   - **Valor do Bilhete:** Preço customizável por bilhete (padrão R$ 20,00).
+
+2. **Compra de Múltiplos Nomes com Único Comprovante:**
+   - O comprador pode selecionar quantos nomes/números desejar no grid com carrinho flutuante dinâmico.
+   - Um único cadastro e um único comprovante PIX são enviados para todos os nomes escolhidos (`purchaseGroupId`).
    - O administrador pode aprovar ou rejeitar todos os nomes do pedido em lote.
-4. **Armazenamento de Imagens no PostgreSQL (Compatível com Vercel):**
+
+3. **Armazenamento de Imagens no PostgreSQL (Compatível com Vercel):**
    - Comprovantes armazenados diretamente no banco de dados em formato binário (`bytea`), garantindo persistência sem depender do disco temporário da Vercel.
-5. **4 Prêmios Contemplados Distintos:**
-   - 🥇 **1º Prêmio:** Moto Honda CG 160 Titan 0km ou R$ 16.000,00 no PIX
-   - 🥈 **2º Prêmio:** Apple iPhone 16 Pro 256GB ou R$ 8.000,00 no PIX
-   - 🥉 **3º Prêmio:** Smart TV 65" 4K UHD + Soundbar ou R$ 4.000,00 no PIX
-   - 🏅 **4º Prêmio:** R$ 2.000,00 direto na conta via PIX
-   - O sistema garante que **4 cidades/nomes distintos** sejam sorteados, sem repetição de contemplados.
+
+4. **Sorteio Seguro com Nomes Contemplados Distintos:**
+   - O algoritmo de sorteio garante que cada prêmio da rifa contemple um ganhador diferente, sem repetição de bilhetes.
 
 ---
 

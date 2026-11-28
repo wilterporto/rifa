@@ -44,7 +44,10 @@ model Rifa {
   title        String
   description  String    @db.Text
   price        Float     @default(20.00)
-  totalNumbers Int       @default(200)
+  totalNumbers Int       @default(200) // 100, 200, 300, 400, 500
+  ticketType   String    @default("NOMES") // NOMES, NUMEROS
+  namingTheme  String?   @default("CIDADES_DIFERENTES_BRASIL") // PESSOAS, CIDADES_BRASIL, CARROS, CIDADES_DIFERENTES_BRASIL, ANIMAIS, PASSAROS, POVOS_INDIGENAS
+  totalPrizes  Int       @default(4)
   status       String    @default("ATIVA") // ATIVA, FINALIZADA, CANCELADA
   pixKey       String
   pixType      String    @default("ALEATORIA") // CPF, CNPJ, EMAIL, TELEFONE, ALEATORIA
@@ -63,7 +66,7 @@ model Rifa {
 model Prize {
   id             String    @id @default(uuid())
   rifaId         String
-  position       Int // 1, 2, 3, 4
+  position       Int // 1, 2, 3, 4, 5...
   title          String
   description    String    @db.Text
   value          Float?
@@ -84,9 +87,9 @@ model Bilhete {
   id              String    @id @default(uuid())
   rifaId          String
   number          Int
-  cityName        String
-  stateUf         String
-  displayName     String // "Cidade - UF"
+  cityName        String?   @default("")
+  stateUf         String?   @default("")
+  displayName     String // "Cidade - UF", "Nome", "Nº 001" etc.
   status          String    @default("DISPONIVEL") // DISPONIVEL, RESERVADO, PAGO, CANCELADO
   buyerName       String?
   buyerPhone      String?

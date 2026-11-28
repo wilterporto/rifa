@@ -33,13 +33,19 @@ export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
       superadminOnly: false,
     },
     {
+      title: 'Gerenciar Rifas',
+      href: '/admin/rifas',
+      icon: Sparkles,
+      superadminOnly: false,
+    },
+    {
       title: 'Bilhetes & Comprovantes',
       href: '/admin/bilhetes',
       icon: Ticket,
       superadminOnly: false,
     },
     {
-      title: '4 Prêmios & Sorteio',
+      title: 'Sala de Sorteio',
       href: '/admin/sorteio',
       icon: Trophy,
       superadminOnly: false,

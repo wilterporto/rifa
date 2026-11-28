@@ -44,3 +44,47 @@ export enum ThemeMode {
   LIGHT = 'light',
   DARK = 'dark',
 }
+
+// Opções de quantidade de nomes/números permitidas na criação de rifas
+export enum TicketQuantityOption {
+  QTY_100 = 100,
+  QTY_200 = 200,
+  QTY_300 = 300,
+  QTY_400 = 400,
+  QTY_500 = 500,
+}
+
+// Tipo de bilhete: Nomes temáticos ou Números sequenciais
+export enum TicketType {
+  NOMES = 'NOMES',
+  NUMEROS = 'NUMEROS',
+}
+
+// Temas pré-definidos de nomes para rifas
+export enum NamingTheme {
+  PESSOAS = 'PESSOAS',
+  CIDADES_BRASIL = 'CIDADES_BRASIL',
+  CARROS = 'CARROS',
+  CIDADES_DIFERENTES_BRASIL = 'CIDADES_DIFERENTES_BRASIL',
+  ANIMAIS = 'ANIMAIS',
+  PASSAROS = 'PASSAROS',
+  POVOS_INDIGENAS = 'POVOS_INDIGENAS',
+}
+
+export const NAMING_THEME_LABELS: Record<NamingTheme, string> = {
+  [NamingTheme.PESSOAS]: 'Nomes de pessoas',
+  [NamingTheme.CIDADES_BRASIL]: 'Nomes de Cidade do Brasil',
+  [NamingTheme.CARROS]: 'Nomes de carros',
+  [NamingTheme.CIDADES_DIFERENTES_BRASIL]: 'Nomes diferentes de cidades do Brasil',
+  [NamingTheme.ANIMAIS]: 'Nomes de animais',
+  [NamingTheme.PASSAROS]: 'Nomes de pássaros',
+  [NamingTheme.POVOS_INDIGENAS]: 'Nomes povos indígenas brasileiros',
+};
+
+export const TICKET_QUANTITY_OPTIONS = [
+  TicketQuantityOption.QTY_100,
+  TicketQuantityOption.QTY_200,
+  TicketQuantityOption.QTY_300,
+  TicketQuantityOption.QTY_400,
+  TicketQuantityOption.QTY_500,
+];

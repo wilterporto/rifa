@@ -193,22 +193,22 @@ export default function SorteioAdminPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <Trophy className="w-7 h-7 text-amber-500" />
-            Sorteio dos 4 Prêmios (4 Nomes Contemplados)
+            Sala de Sorteio ({prizes.length} Prêmios Configurados)
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Garantia de 4 nomes de cidades contemplados distintos (sem repetição de bilhete).
+            Garantia de {prizes.length} nomes/números contemplados distintos (sem repetição de bilhete).
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          {totalDrawnCount < 4 && (
+          {totalDrawnCount < prizes.length && (
             <button
               onClick={handleDrawAll}
               disabled={drawingAll}
               className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all flex items-center gap-1.5"
             >
               <Dice5 className="w-4 h-4" />
-              <span>{drawingAll ? 'Sorteando...' : 'Sortear os 4 Prêmios de Uma Vez'}</span>
+              <span>{drawingAll ? 'Sorteando...' : `Sortear Todos os ${prizes.length} Prêmios`}</span>
             </button>
           )}
 
@@ -224,26 +224,28 @@ export default function SorteioAdminPage() {
         </div>
       </div>
 
-      {/* Card de Status dos 4 Contemplados */}
+      {/* Card de Status dos Contemplados */}
       <div className="p-4 sm:p-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md">
-            {totalDrawnCount}/4
+            {totalDrawnCount}/{prizes.length}
           </div>
           <div>
             <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              Previsão de 4 Nomes Contemplados Distintos
+              Previsão de {prizes.length} Ganhadores Distintos
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Cada um dos 4 prêmios contempla um nome/cidade diferente. Bilhetes já premiados são automaticamente excluídos dos sorteios seguintes.
+              Cada um dos {prizes.length} prêmios contempla um nome/número diferente. Bilhetes já premiados são automaticamente excluídos dos sorteios seguintes.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
           <span className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            {totalDrawnCount === 4 ? '🎉 Todos os 4 nomes já foram contemplados!' : `${4 - totalDrawnCount} prêmio(s) aguardando sorteio`}
+            {totalDrawnCount === prizes.length
+              ? '🎉 Todos os prêmios já foram contemplados!'
+              : `${prizes.length - totalDrawnCount} prêmio(s) aguardando sorteio`}
           </span>
         </div>
       </div>

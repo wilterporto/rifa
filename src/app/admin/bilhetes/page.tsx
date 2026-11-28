@@ -130,7 +130,7 @@ export default function BilhetesAdminPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <Ticket className="w-7 h-7 text-emerald-500" />
-            Gestão dos 200 Nomes de Cidades
+            Gestão de Bilhetes & Comprovantes
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Listagem paginada (limite estrito de 30 por página) com verificação de comprovantes e exclusão lógica com verificação de dependência.

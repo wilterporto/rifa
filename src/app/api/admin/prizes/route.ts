@@ -6,15 +6,37 @@ import { AuditAction, UserRole } from '@/lib/types/enums';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const rifaIdParam = searchParams.get('rifaId');
+
+    let targetRifaId = rifaIdParam;
+    if (!targetRifaId) {
+      const activeRifa = await prisma.rifa.findFirst({
+        where: {
+          status: 'ATIVA',
+          isDeleted: false,
+          ...(session.role !== UserRole.SUPERADMIN && session.tenantId
+            ? { tenantId: session.tenantId }
+            : {}),
+        },
+      });
+      targetRifaId = activeRifa?.id || null;
+    }
+
+    const whereClause: any = { isDeleted: false };
+    if (targetRifaId) {
+      whereClause.rifaId = targetRifaId;
+    }
+
     const prizes = await prisma.prize.findMany({
-      where: { isDeleted: false },
+      where: whereClause,
       orderBy: { position: 'asc' },
     });
 

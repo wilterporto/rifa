@@ -306,11 +306,23 @@ async function main() {
           'Participe da maior rifa temática com 200 cidades curiosas e inusitadas de todo o Brasil! Por apenas R$ 20,00 por nome, você escolhe suas cidades favoritas, anexa seu comprovante PIX e concorre a 4 prêmios incríveis!',
         price: 20.00,
         totalNumbers: 200,
+        ticketType: 'NOMES',
+        namingTheme: 'CIDADES_DIFERENTES_BRASIL',
+        totalPrizes: 4,
         status: 'ATIVA',
         pixKey: 'rifa.oficial.brasil@pix.com.br',
         pixType: 'EMAIL',
         pixName: 'Rifa Cidades Brasileiras Oficial',
         pixCity: 'São Paulo',
+      },
+    });
+  } else {
+    await prisma.rifa.update({
+      where: { id: rifa.id },
+      data: {
+        ticketType: 'NOMES',
+        namingTheme: 'CIDADES_DIFERENTES_BRASIL',
+        totalPrizes: 4,
       },
     });
   }

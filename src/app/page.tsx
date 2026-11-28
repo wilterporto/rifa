@@ -57,6 +57,9 @@ interface RifaData {
   description: string;
   price: number;
   totalNumbers: number;
+  ticketType?: string;
+  namingTheme?: string | null;
+  totalPrizes?: number;
   pixKey: string;
   pixType: string;
   pixName: string;
@@ -261,10 +264,10 @@ export default function PublicRifaPage() {
             </div>
             <div>
               <div className="font-extrabold text-slate-900 dark:text-white text-base sm:text-lg tracking-tight leading-none">
-                Rifa das Cidades Brasileiras
+                {data?.title || 'Rifa Brasil Oficial'}
               </div>
               <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
-                200 Nomes Curiosos • R$ 20,00 • 4 Prêmios
+                {data?.totalNumbers || 200} {data?.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'} • {formatCurrency(data?.price || 20)} • {data?.prizes?.length || 4} Prêmios
               </div>
             </div>
           </div>
@@ -306,10 +309,10 @@ export default function PublicRifaPage() {
                   </div>
                   <div>
                     <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                      <span>Resultado do Sorteio: {contemplatedPrizes.length} de 4 Nomes Já Contemplados!</span>
+                      <span>Resultado do Sorteio: {contemplatedPrizes.length} de {data.prizes.length} Já Contemplados!</span>
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                      Confira os 4 prêmios e as cidades vencedoras destacadas em dourado abaixo.
+                      Confira os {data.prizes.length} prêmios e os contemplados destacados em dourado abaixo.
                     </p>
                   </div>
                 </div>
@@ -351,10 +354,10 @@ export default function PublicRifaPage() {
 
                   <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
                     <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
-                      Total de Nomes
+                      Total
                     </span>
                     <span className="text-2xl sm:text-3xl font-black text-white">
-                      200 Cidades
+                      {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
                     </span>
                   </div>
 
@@ -363,7 +366,7 @@ export default function PublicRifaPage() {
                       Prêmios
                     </span>
                     <span className="text-2xl sm:text-3xl font-black text-amber-300">
-                      4 Nomes Contemplados
+                      {data.prizes.length} Contemplados
                     </span>
                   </div>
                 </div>
@@ -376,10 +379,10 @@ export default function PublicRifaPage() {
                 <div>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
                     <Trophy className="w-6 h-6 text-amber-500" />
-                    Conheça os 4 Prêmios
+                    Conheça os {data.prizes.length} Prêmios
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                    Serão 4 nomes de cidades contemplados, garantindo 4 ganhadores distintos!
+                    Serão {data.prizes.length} contemplados, garantindo ganhadores distintos sem repetição!
                   </p>
                 </div>
               </div>
@@ -526,7 +529,7 @@ export default function PublicRifaPage() {
                 {/* Resumo do Status da Rifa */}
                 <div className="bg-slate-50 dark:bg-slate-800/40 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 flex flex-col justify-center space-y-4">
                   <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                    Status dos 200 Nomes
+                    Status dos {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
                   </h4>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-sm">
@@ -553,10 +556,10 @@ export default function PublicRifaPage() {
                     {contemplatedPrizes.length > 0 && (
                       <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-200 dark:border-slate-700">
                         <span className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black">
-                          <Crown className="w-3.5 h-3.5 text-amber-500" /> Nomes Contemplados:
+                          <Crown className="w-3.5 h-3.5 text-amber-500" /> Contemplados:
                         </span>
                         <span className="font-black text-amber-600 dark:text-amber-400">
-                          {contemplatedPrizes.length} de 4
+                          {contemplatedPrizes.length} de {data.prizes.length}
                         </span>
                       </div>
                     )}
@@ -567,12 +570,12 @@ export default function PublicRifaPage() {
                     <div
                       className="bg-emerald-500 h-full transition-all duration-500"
                       style={{
-                        width: `${Math.round(((reservedCount + paidCount) / 200) * 100)}%`,
+                        width: `${Math.round(((reservedCount + paidCount) / (data.totalNumbers || 200)) * 100)}%`,
                       }}
                     ></div>
                   </div>
                   <span className="text-[11px] text-center text-slate-500 dark:text-slate-400 block font-medium">
-                    {Math.round(((reservedCount + paidCount) / 200) * 100)}% das cidades já foram marcadas
+                    {Math.round(((reservedCount + paidCount) / (data.totalNumbers || 200)) * 100)}% já marcados
                   </span>
                 </div>
               </div>
@@ -613,7 +616,7 @@ export default function PublicRifaPage() {
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                       }`}
                     >
-                      Todas (200)
+                      Todas ({data.bilhetes.length})
                     </button>
                     <button
                       onClick={() => setStatusFilter('DISPONIVEL')}
