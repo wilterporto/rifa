@@ -1,0 +1,128 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Tenant {
+  id        String     @id @default(uuid())
+  slug      String     @unique
+  name      String
+  isDeleted Boolean    @default(false)
+  deletedAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  users     User[]
+  rifas     Rifa[]
+  auditLogs AuditLog[]
+}
+
+model User {
+  id          String     @id @default(uuid())
+  tenantId    String?
+  name        String
+  email       String     @unique
+  password    String
+  role        String     @default("ADMIN") // SUPERADMIN, ADMIN, PARTICIPANTE
+  lastLoginAt DateTime?
+  isDeleted   Boolean    @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  tenant      Tenant?    @relation(fields: [tenantId], references: [id])
+  auditLogs   AuditLog[]
+}
+
+model Rifa {
+  id           String    @id @default(uuid())
+  tenantId     String
+  title        String
+  description  String    @db.Text
+  price        Float     @default(20.00)
+  totalNumbers Int       @default(200)
+  status       String    @default("ATIVA") // ATIVA, FINALIZADA, CANCELADA
+  pixKey       String
+  pixType      String    @default("ALEATORIA") // CPF, CNPJ, EMAIL, TELEFONE, ALEATORIA
+  pixName      String
+  pixCity      String
+  isDeleted    Boolean   @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant       Tenant    @relation(fields: [tenantId], references: [id])
+  prizes       Prize[]
+  bilhetes     Bilhete[]
+}
+
+model Prize {
+  id             String    @id @default(uuid())
+  rifaId         String
+  position       Int // 1, 2, 3, 4
+  title          String
+  description    String    @db.Text
+  value          Float?
+  imageUrl       String?   @db.Text // Base64 data URI ou URL externa
+  imageBytes     Bytes?    // Imagem em formato binário gravada diretamente no banco de dados (bytea)
+  imageMimeType  String?
+  winnerTicketId String?
+  drawnAt        DateTime?
+  isDeleted      Boolean   @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  rifa           Rifa      @relation(fields: [rifaId], references: [id])
+}
+
+model Bilhete {
+  id              String    @id @default(uuid())
+  rifaId          String
+  number          Int
+  cityName        String
+  stateUf         String
+  displayName     String // "Cidade - UF"
+  status          String    @default("DISPONIVEL") // DISPONIVEL, RESERVADO, PAGO, CANCELADO
+  buyerName       String?
+  buyerPhone      String?
+  buyerEmail      String?
+  purchaseGroupId String?   // Identificador único da compra de múltiplos nomes com 1 único comprovante
+  totalPaid       Float?    // Valor total pago pelo grupo de nomes
+  receiptImage    Bytes?    // Armazenamento binário do comprovante direto no banco de dados PostgreSQL (bytea)
+  receiptUrl      String?   @db.Text // Base64 data URI completo persistido no PostgreSQL
+  receiptMimeType String?
+  receiptFileName String?
+  reservedAt      DateTime?
+  paidAt          DateTime?
+  isDeleted       Boolean   @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  rifa            Rifa      @relation(fields: [rifaId], references: [id])
+
+  @@unique([rifaId, number])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String?
+  userId    String?
+  userName  String?
+  userEmail String?
+  action    String // LOGIN, LOGOUT, CRIACAO, EDICAO, EXCLUSAO_LOGICA, RESERVA_BILHETE, UPLOAD_COMPROVANTE, APROVACAO_COMPROVANTE, REJEICAO_COMPROVANTE, SORTEIO_PREMIO, IMPORTACAO_EXCEL, ALTERACAO_PERFIL
+  entity    String // Bilhete, Prize, Rifa, User, Tenant
+  entityId  String?
+  ipAddress String?
+  userAgent String?
+  details   String?  @db.Text // JSON com payload ou diff serializado
+  createdAt DateTime @default(now())
+
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
+}

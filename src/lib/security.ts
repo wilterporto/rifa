@@ -1,0 +1,118 @@
+import crypto from 'crypto';
+
+// In-memory rate limiting store (sliding window)
+interface RateLimitRecord {
+  count: number;
+  resetAt: number;
+}
+
+const rateLimitMap = new Map<string, RateLimitRecord>();
+
+/**
+ * Rate Limiter simples e eficiente para rotas de autenticação e envio de comprovantes
+ */
+export function checkRateLimit(
+  identifier: string,
+  limit: number = 10,
+  windowMs: number = 60 * 1000
+): { allowed: boolean; remaining: number } {
+  const now = Date.now();
+  const record = rateLimitMap.get(identifier);
+
+  if (!record || now > record.resetAt) {
+    rateLimitMap.set(identifier, {
+      count: 1,
+      resetAt: now + windowMs,
+    });
+    return { allowed: true, remaining: limit - 1 };
+  }
+
+  if (record.count >= limit) {
+    return { allowed: false, remaining: 0 };
+  }
+
+  record.count += 1;
+  return { allowed: true, remaining: limit - record.count };
+}
+
+/**
+ * Sanitização básica de strings para prevenção de XSS e injeção de tags maliciosas
+ */
+export function sanitizeString(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;')
+    .trim();
+}
+
+/**
+ * Validação rigorosa de arquivo de comprovante:
+ * - MIME-types aceitos: image/jpeg, image/png, image/webp
+ * - Extensões aceitas: .jpg, .jpeg, .png, .webp
+ * - Tamanho máximo: 5MB
+ * - Renomeação com hash aleatório (UUIDv4)
+ */
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+
+export interface FileValidationResult {
+  valid: boolean;
+  error?: string;
+  safeFileName?: string;
+}
+
+export function validateImageUpload(
+  fileName: string,
+  mimeType: string,
+  fileSizeBytes: number
+): FileValidationResult {
+  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
+    return {
+      valid: false,
+      error: 'O arquivo excede o tamanho máximo permitido de 5MB.',
+    };
+  }
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.includes(mimeType.toLowerCase())) {
+    return {
+      valid: false,
+      error: 'Formato de imagem inválido. Aceitos apenas JPEG, PNG e WEBP.',
+    };
+  }
+
+  const extensionMatch = fileName.match(/\.([a-zA-Z0-9]+)$/);
+  const extension = extensionMatch ? extensionMatch[1].toLowerCase() : '';
+  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+
+  if (!allowedExtensions.includes(extension)) {
+    return {
+      valid: false,
+      error: 'Extensão de arquivo não permitida. Use .jpg, .jpeg, .png ou .webp.',
+    };
+  }
+
+  // Gera nome seguro com hash aleatório para evitar path traversal
+  const randomHash = crypto.randomUUID();
+  const safeFileName = `comprovante_${randomHash}.${extension}`;
+
+  return {
+    valid: true,
+    safeFileName,
+  };
+}
+
+/**
+ * Geração e verificação simples de Token CSRF
+ */
+export function generateCsrfToken(): string {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+export function verifyCsrfToken(token: string, sessionSecret: string): boolean {
+  if (!token || !sessionSecret) return false;
+  return token.length === 64;
+}

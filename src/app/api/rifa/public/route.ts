@@ -1,0 +1,129 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    // Busca a rifa ativa principal
+    const rifa = await prisma.rifa.findFirst({
+      where: {
+        status: 'ATIVA',
+        isDeleted: false,
+      },
+      include: {
+        prizes: {
+          where: { isDeleted: false },
+          orderBy: { position: 'asc' },
+        },
+        bilhetes: {
+          where: { isDeleted: false },
+          orderBy: { number: 'asc' },
+          select: {
+            id: true,
+            number: true,
+            cityName: true,
+            stateUf: true,
+            displayName: true,
+            status: true,
+            buyerName: true,
+            reservedAt: true,
+            paidAt: true,
+          },
+        },
+      },
+    });
+
+    if (!rifa) {
+      return NextResponse.json({ error: 'Nenhuma rifa ativa encontrada.' }, { status: 404 });
+    }
+
+    // Buscar bilhetes contemplados nos 4 prêmios
+    const winnerTicketIds = rifa.prizes
+      .map((p) => p.winnerTicketId)
+      .filter((id): id is string => Boolean(id));
+
+    let winningTicketsMap: Record<string, any> = {};
+    if (winnerTicketIds.length > 0) {
+      const winningTickets = await prisma.bilhete.findMany({
+        where: { id: { in: winnerTicketIds } },
+        select: {
+          id: true,
+          number: true,
+          cityName: true,
+          stateUf: true,
+          displayName: true,
+          buyerName: true,
+        },
+      });
+
+      winningTicketsMap = winningTickets.reduce((acc, t) => {
+        let masked = 'Participante';
+        if (t.buyerName) {
+          const parts = t.buyerName.trim().split(' ');
+          masked = parts.length === 1 ? parts[0].substring(0, 3) + '***' : `${parts[0]} ${parts[parts.length - 1].substring(0, 1)}***`;
+        }
+        acc[t.id] = {
+          ...t,
+          buyerName: masked,
+        };
+        return acc;
+      }, {} as Record<string, any>);
+    }
+
+    // Mapear posição do prêmio para cada bilhete contemplado
+    const ticketToPrizePositionMap: Record<string, number> = {};
+    rifa.prizes.forEach((p) => {
+      if (p.winnerTicketId) {
+        ticketToPrizePositionMap[p.winnerTicketId] = p.position;
+      }
+    });
+
+    // Mascarar nomes dos compradores para privacidade pública
+    const safeBilhetes = rifa.bilhetes.map((b) => {
+      let maskedBuyer = null;
+      if (b.buyerName) {
+        const parts = b.buyerName.trim().split(' ');
+        if (parts.length === 1) {
+          maskedBuyer = parts[0].substring(0, 3) + '***';
+        } else {
+          maskedBuyer = `${parts[0]} ${parts[parts.length - 1].substring(0, 1)}***`;
+        }
+      }
+
+      return {
+        ...b,
+        buyerName: maskedBuyer,
+        winningPrizePosition: ticketToPrizePositionMap[b.id] || null, // Se contemplado, 1, 2, 3 ou 4
+      };
+    });
+
+    // Prêmios com dados dos ganhadores contemplados
+    const safePrizes = rifa.prizes.map((p) => ({
+      ...p,
+      winnerInfo: p.winnerTicketId ? winningTicketsMap[p.winnerTicketId] || null : null,
+    }));
+
+    return NextResponse.json({
+      rifa: {
+        id: rifa.id,
+        title: rifa.title,
+        description: rifa.description,
+        price: rifa.price,
+        totalNumbers: rifa.totalNumbers,
+        pixKey: rifa.pixKey,
+        pixType: rifa.pixType,
+        pixName: rifa.pixName,
+        pixCity: rifa.pixCity,
+        prizes: safePrizes,
+        bilhetes: safeBilhetes,
+      },
+    });
+  } catch (error) {
+    console.error('Erro ao buscar dados públicos da rifa:', error);
+    return NextResponse.json(
+      { error: 'Erro ao carregar dados da rifa' },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,1030 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import {
+  Sparkles,
+  Trophy,
+  QrCode,
+  Copy,
+  CheckCircle2,
+  Upload,
+  AlertCircle,
+  Search,
+  Filter,
+  Check,
+  Phone,
+  User,
+  Mail,
+  X,
+  ShieldCheck,
+  LogIn,
+  Crown,
+  ShoppingBag,
+  Trash2,
+} from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
+import { formatCurrency } from '@/lib/utils';
+
+interface Prize {
+  id: string;
+  position: number;
+  title: string;
+  description: string;
+  value: number | null;
+  imageUrl: string | null;
+  winnerInfo?: {
+    number: number;
+    displayName: string;
+    buyerName: string;
+  } | null;
+}
+
+interface Bilhete {
+  id: string;
+  number: number;
+  cityName: string;
+  stateUf: string;
+  displayName: string;
+  status: 'DISPONIVEL' | 'RESERVADO' | 'PAGO' | 'CANCELADO';
+  buyerName: string | null;
+  winningPrizePosition?: number | null;
+}
+
+interface RifaData {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  totalNumbers: number;
+  pixKey: string;
+  pixType: string;
+  pixName: string;
+  pixCity: string;
+  prizes: Prize[];
+  bilhetes: Bilhete[];
+}
+
+export default function PublicRifaPage() {
+  const [data, setData] = useState<RifaData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filtros
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DISPONIVEL' | 'RESERVADO' | 'PAGO' | 'PREMIADOS'>('ALL');
+
+  // Seleção Múltipla de Cidades (Compra de mais de um nome com 1 único comprovante)
+  const [selectedCityIds, setSelectedCityIds] = useState<string[]>([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Formulário do Participante
+  const [buyerName, setBuyerName] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [buyerEmail, setBuyerEmail] = useState('');
+  const [receiptBase64, setReceiptBase64] = useState<string | null>(null);
+  const [receiptFileName, setReceiptFileName] = useState<string>('');
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [successModal, setSuccessModal] = useState<string | null>(null);
+  const [copiedPix, setCopiedPix] = useState(false);
+
+  useEffect(() => {
+    fetchRifa();
+  }, []);
+
+  const fetchRifa = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/rifa/public');
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Falha ao carregar a rifa');
+      setData(json.rifa);
+    } catch (err: any) {
+      setError(err.message || 'Erro ao carregar dados');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCopyPix = (key: string) => {
+    navigator.clipboard.writeText(key);
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 3000);
+  };
+
+  // Alterna seleção de uma cidade
+  const toggleSelectCity = (bilhete: Bilhete) => {
+    if (bilhete.status !== 'DISPONIVEL') return;
+
+    setSelectedCityIds((prev) => {
+      if (prev.includes(bilhete.id)) {
+        return prev.filter((id) => id !== bilhete.id);
+      } else {
+        return [...prev, bilhete.id];
+      }
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedCityIds([]);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSubmitError('Por favor, selecione apenas arquivos de imagem (JPG, PNG ou WEBP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setSubmitError('O comprovante excede o tamanho máximo permitido de 5MB.');
+      return;
+    }
+
+    setSubmitError(null);
+    setReceiptFileName(file.name);
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      setReceiptBase64(base64String);
+      setReceiptPreview(base64String);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleOpenReserveModal = () => {
+    if (selectedCityIds.length === 0) return;
+    setSubmitError(null);
+    setIsModalOpen(true);
+  };
+
+  const handleCloseReserveModal = () => {
+    setIsModalOpen(false);
+    setSubmitError(null);
+  };
+
+  const handleSubmitReserve = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (selectedCityIds.length === 0) return;
+    if (!buyerName.trim()) {
+      setSubmitError('O Nome Completo é obrigatório.');
+      return;
+    }
+    if (!buyerPhone.trim()) {
+      setSubmitError('O Telefone / WhatsApp é obrigatório.');
+      return;
+    }
+    if (!receiptBase64) {
+      setSubmitError('A imagem do comprovante de pagamento é obrigatória para marcar os nomes.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setSubmitError(null);
+
+      const res = await fetch('/api/rifa/reservar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bilheteIds: selectedCityIds,
+          buyerName,
+          buyerPhone,
+          buyerEmail,
+          receiptBase64,
+          receiptFileName,
+        }),
+      });
+
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || 'Falha ao processar reserva');
+
+      setSuccessModal(
+        `Parabéns, ${buyerName}! As ${selectedCityIds.length} cidades escolhidas foram marcadas com sucesso com seu único comprovante anexado. O organizador validará seu pagamento de ${formatCurrency(result.totalAmount)}!`
+      );
+      setSelectedCityIds([]);
+      setReceiptBase64(null);
+      setReceiptPreview(null);
+      setReceiptFileName('');
+      setIsModalOpen(false);
+      await fetchRifa();
+    } catch (err: any) {
+      setSubmitError(err.message || 'Erro ao enviar comprovante');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Filtragem dos 200 nomes
+  const filteredBilhetes = (data?.bilhetes || []).filter((b) => {
+    const matchesSearch =
+      b.displayName.toLowerCase().includes(search.toLowerCase()) ||
+      b.cityName.toLowerCase().includes(search.toLowerCase()) ||
+      b.stateUf.toLowerCase().includes(search.toLowerCase()) ||
+      b.number.toString().includes(search);
+
+    let matchesStatus = true;
+    if (statusFilter === 'PREMIADOS') {
+      matchesStatus = Boolean(b.winningPrizePosition);
+    } else if (statusFilter !== 'ALL') {
+      matchesStatus = b.status === statusFilter;
+    }
+
+    return matchesSearch && matchesStatus;
+  });
+
+  const availableCount = (data?.bilhetes || []).filter((b) => b.status === 'DISPONIVEL').length;
+  const reservedCount = (data?.bilhetes || []).filter((b) => b.status === 'RESERVADO').length;
+  const paidCount = (data?.bilhetes || []).filter((b) => b.status === 'PAGO').length;
+  const contemplatedPrizes = (data?.prizes || []).filter((p) => p.winnerInfo);
+
+  // Cidades selecionadas no momento
+  const selectedBilhetesList = (data?.bilhetes || []).filter((b) =>
+    selectedCityIds.includes(b.id)
+  );
+  const totalPriceToPay = selectedCityIds.length * (data?.price || 20);
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors pb-24">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-20 backdrop-blur-md bg-white/85 dark:bg-slate-900/85 border-b border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-extrabold text-slate-900 dark:text-white text-base sm:text-lg tracking-tight leading-none">
+                Rifa das Cidades Brasileiras
+              </div>
+              <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
+                200 Nomes Curiosos • R$ 20,00 • 4 Prêmios
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            <ThemeToggle />
+            <Link
+              href="/login"
+              className="flex items-center space-x-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-700"
+            >
+              <LogIn className="w-4 h-4 text-emerald-600" />
+              <span>Painel Administrativo</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+            <p className="mt-4 text-slate-600 dark:text-slate-400 font-medium">Carregando rifa das 200 cidades...</p>
+          </div>
+        ) : error || !data ? (
+          <div className="p-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-2xl text-center">
+            <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-2" />
+            <h3 className="text-lg font-bold text-red-700 dark:text-red-400">Erro ao carregar a Rifa</h3>
+            <p className="text-sm text-red-600 dark:text-red-300 mt-1">{error}</p>
+          </div>
+        ) : (
+          <>
+            {/* Banner de Celebração se houver contemplados */}
+            {contemplatedPrizes.length > 0 && (
+              <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-r from-amber-500/20 via-emerald-500/10 to-teal-500/20 border border-amber-500/40 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-md shrink-0">
+                    <Crown className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <span>Resultado do Sorteio: {contemplatedPrizes.length} de 4 Nomes Já Contemplados!</span>
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                      Confira os 4 prêmios e as cidades vencedoras destacadas em dourado abaixo.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setStatusFilter('PREMIADOS')}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md transition-all whitespace-nowrap"
+                >
+                  Ver Cidades Contempladas
+                </button>
+              </div>
+            )}
+
+            {/* Hero Banner */}
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-800 to-slate-900 text-white p-6 sm:p-10 shadow-2xl">
+              <div className="relative z-10 max-w-3xl space-y-4">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-medium text-emerald-200">
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  Rifa das 200 Cidades Mais Curiosas do Brasil
+                </div>
+
+                <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
+                  {data.title}
+                </h1>
+
+                <p className="text-sm sm:text-base text-emerald-100 leading-relaxed max-w-2xl">
+                  Escolha uma ou mais cidades inusitadas (como <strong>Quebrangulo - AL</strong>, <strong>Jacaré dos Homens - AL</strong> ou <strong>Marimbondo - AL</strong>), envie um único comprovante PIX e concorra a 4 prêmios incríveis!
+                </p>
+
+                <div className="pt-2 flex flex-wrap items-center gap-4">
+                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                      Valor por Nome
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-black text-white">
+                      {formatCurrency(data.price)}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                      Total de Nomes
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-black text-white">
+                      200 Cidades
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                      Prêmios
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-black text-amber-300">
+                      4 Nomes Contemplados
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Os 4 Prêmios com Destaque para os Nomes Contemplados */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Trophy className="w-6 h-6 text-amber-500" />
+                    Conheça os 4 Prêmios
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Serão 4 nomes de cidades contemplados, garantindo 4 ganhadores distintos!
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+                {data.prizes.map((prize) => {
+                  const isContemplated = Boolean(prize.winnerInfo);
+
+                  return (
+                    <div
+                      key={prize.id}
+                      className={`group rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${
+                        isContemplated
+                          ? 'bg-amber-500/5 border-amber-500/50 ring-2 ring-amber-500/30'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div>
+                        <div className="h-40 w-full relative bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          {prize.imageUrl ? (
+                            <img
+                              src={prize.imageUrl}
+                              alt={prize.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-slate-400">
+                              <Trophy className="w-12 h-12" />
+                            </div>
+                          )}
+                          <div className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-xs shadow-md">
+                            {prize.position}º Prêmio
+                          </div>
+
+                          {isContemplated && (
+                            <div className="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-emerald-600 text-white font-extrabold text-[10px] shadow-md flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Sorteado</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="p-4 space-y-2">
+                          <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug">
+                            {prize.title}
+                          </h3>
+                          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                            {prize.description}
+                          </p>
+
+                          {prize.value && (
+                            <div className="pt-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                              Valor Estimado: {formatCurrency(prize.value)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Exibição do Nome Contemplado */}
+                      <div className="p-4 pt-0">
+                        {isContemplated && prize.winnerInfo ? (
+                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs space-y-1">
+                            <span className="text-[10px] uppercase font-black tracking-wider text-amber-700 dark:text-amber-400 block">
+                              🎉 Nome Contemplado:
+                            </span>
+                            <div className="font-black text-slate-900 dark:text-white text-sm">
+                              {prize.winnerInfo.displayName} (#{prize.winnerInfo.number})
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                              Ganhador: {prize.winnerInfo.buyerName}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400 italic">
+                            Aguardando sorteio do {prize.position}º prêmio
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Seção de Pagamento PIX e Instruções */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
+                <div className="lg:col-span-2 space-y-4">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wide">
+                    <QrCode className="w-4 h-4" /> Pagamento Instantâneo PIX
+                  </div>
+
+                  <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                    Como comprar mais de um nome com 1 único comprovante
+                  </h3>
+
+                  <ol className="space-y-3 text-sm text-slate-700 dark:text-slate-300 list-decimal list-inside font-medium">
+                    <li>
+                      Clique em <strong>uma ou mais cidades disponíveis</strong> na lista abaixo para selecioná-las.
+                    </li>
+                    <li>
+                      Faça o PIX do valor total no aplicativo do seu banco (ex.: 2 cidades = R$ 40,00, 3 cidades = R$ 60,00) e salve a foto do comprovante.
+                    </li>
+                    <li>
+                      Clique na barra verde que surge na tela para <strong>anexar o comprovante</strong> e confirmar sua compra de uma só vez!
+                    </li>
+                    <li>
+                      <span className="text-red-500 font-bold">Importante:</span> O seu único comprovante ficará associado a todos os nomes que você escolheu.
+                    </li>
+                  </ol>
+
+                  {/* Chave PIX Card */}
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-bold block">
+                        Chave PIX ({data.pixType}):
+                      </span>
+                      <span className="font-mono text-base font-bold text-slate-900 dark:text-white break-all">
+                        {data.pixKey}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400 block mt-0.5">
+                        Beneficiário: {data.pixName} • {data.pixCity}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPix(data.pixKey)}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap"
+                    >
+                      {copiedPix ? (
+                        <>
+                          <Check className="w-4 h-4" /> Chave Copiada!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" /> Copiar Chave PIX
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Resumo do Status da Rifa */}
+                <div className="bg-slate-50 dark:bg-slate-800/40 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 flex flex-col justify-center space-y-4">
+                  <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                    Status dos 200 Nomes
+                  </h4>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <span className="w-3 h-3 rounded-full bg-emerald-500"></span> Disponíveis:
+                      </span>
+                      <span className="font-black text-slate-900 dark:text-white">{availableCount}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-2 text-amber-500 font-semibold">
+                        <span className="w-3 h-3 rounded-full bg-amber-500"></span> Aguardando Confirmação:
+                      </span>
+                      <span className="font-black text-slate-900 dark:text-white">{reservedCount}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-2 text-slate-500 dark:text-slate-400 font-semibold">
+                        <span className="w-3 h-3 rounded-full bg-slate-500"></span> Pagos & Confirmados:
+                      </span>
+                      <span className="font-black text-slate-900 dark:text-white">{paidCount}</span>
+                    </div>
+
+                    {contemplatedPrizes.length > 0 && (
+                      <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-200 dark:border-slate-700">
+                        <span className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black">
+                          <Crown className="w-3.5 h-3.5 text-amber-500" /> Nomes Contemplados:
+                        </span>
+                        <span className="font-black text-amber-600 dark:text-amber-400">
+                          {contemplatedPrizes.length} de 4
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Barra de Progresso Geral */}
+                  <div className="w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full transition-all duration-500"
+                      style={{
+                        width: `${Math.round(((reservedCount + paidCount) / 200) * 100)}%`,
+                      }}
+                    ></div>
+                  </div>
+                  <span className="text-[11px] text-center text-slate-500 dark:text-slate-400 block font-medium">
+                    {Math.round(((reservedCount + paidCount) / 200) * 100)}% das cidades já foram marcadas
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Grade dos 200 Nomes (Cidades Curiosas - UF) */}
+            <section className="space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Sparkles className="w-6 h-6 text-emerald-500" />
+                    Escolha suas Cidades (200 Nomes Curiosos)
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                    Você pode selecionar <strong>quantas cidades quiser</strong> e enviar apenas 1 comprovante de pagamento!
+                  </p>
+                </div>
+
+                {/* Filtros e Busca */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por cidade ou UF..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all w-full sm:w-64"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs overflow-x-auto">
+                    <button
+                      onClick={() => setStatusFilter('ALL')}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap ${
+                        statusFilter === 'ALL'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      }`}
+                    >
+                      Todas (200)
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter('DISPONIVEL')}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap ${
+                        statusFilter === 'DISPONIVEL'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      }`}
+                    >
+                      Disponíveis ({availableCount})
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter('RESERVADO')}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap ${
+                        statusFilter === 'RESERVADO'
+                          ? 'bg-amber-500 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      }`}
+                    >
+                      Aguardando ({reservedCount})
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter('PAGO')}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap ${
+                        statusFilter === 'PAGO'
+                          ? 'bg-slate-700 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      }`}
+                    >
+                      Pagas ({paidCount})
+                    </button>
+                    {contemplatedPrizes.length > 0 && (
+                      <button
+                        onClick={() => setStatusFilter('PREMIADOS')}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1 ${
+                          statusFilter === 'PREMIADOS'
+                            ? 'bg-amber-500 text-slate-950 shadow-sm'
+                            : 'text-amber-600 dark:text-amber-400 hover:text-amber-500'
+                        }`}
+                      >
+                        <Crown className="w-3 h-3" />
+                        <span>Contempladas ({contemplatedPrizes.length})</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Grid dos 200 Nomes */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {filteredBilhetes.map((bilhete) => {
+                  const isDisponivel = bilhete.status === 'DISPONIVEL';
+                  const isReservado = bilhete.status === 'RESERVADO';
+                  const isPago = bilhete.status === 'PAGO';
+                  const isContemplado = Boolean(bilhete.winningPrizePosition);
+                  const isSelected = selectedCityIds.includes(bilhete.id);
+
+                  return (
+                    <button
+                      key={bilhete.id}
+                      onClick={() => toggleSelectCity(bilhete)}
+                      disabled={!isDisponivel}
+                      className={`relative p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between h-28 group ${
+                        isContemplado
+                          ? 'bg-amber-500/10 border-amber-500 shadow-md shadow-amber-500/20 ring-2 ring-amber-500/30'
+                          : isSelected
+                          ? 'bg-emerald-500/10 border-emerald-500 shadow-lg shadow-emerald-500/20 ring-2 ring-emerald-500 scale-[1.02]'
+                          : isDisponivel
+                          ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-500 hover:shadow-md cursor-pointer'
+                          : isReservado
+                          ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60 cursor-not-allowed opacity-90'
+                          : 'bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="text-xs font-mono font-bold text-slate-400 group-hover:text-emerald-500 transition-colors">
+                          #{bilhete.number}
+                        </span>
+
+                        {isContemplado ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black shadow-sm flex items-center gap-1">
+                            <Crown className="w-3 h-3" />
+                            <span>{bilhete.winningPrizePosition}º Prêmio</span>
+                          </span>
+                        ) : isSelected ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Selecionada
+                          </span>
+                        ) : (
+                          <>
+                            {isDisponivel && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
+                                Disponível
+                              </span>
+                            )}
+                            {isReservado && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold">
+                                Aguardando
+                              </span>
+                            )}
+                            {isPago && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold">
+                                Pago
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <div>
+                        {/* Nome da Cidade seguida do UF */}
+                        <div
+                          className={`font-extrabold text-sm truncate ${
+                            isContemplado
+                              ? 'text-amber-600 dark:text-amber-300'
+                              : isSelected
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400'
+                          }`}
+                        >
+                          {bilhete.displayName}
+                        </div>
+
+                        {bilhete.buyerName && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {isContemplado ? '🏆 Contemplado: ' : 'Por: '}
+                            {bilhete.buyerName}
+                          </div>
+                        )}
+                        {isDisponivel && (
+                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
+                            {isSelected ? '✓ Clique para desmarcar' : '+ Clique para escolher'}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {filteredBilhetes.length === 0 && (
+                <div className="py-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <AlertCircle className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    Nenhuma cidade encontrada com os filtros selecionados.
+                  </p>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {/* Barra Flutuante de Seleção Múltipla */}
+      {selectedCityIds.length > 0 && (
+        <div className="fixed bottom-4 inset-x-4 max-w-4xl mx-auto z-40 animate-in slide-in-from-bottom-5 duration-200">
+          <div className="bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center font-black text-white shrink-0">
+                {selectedCityIds.length}
+              </div>
+              <div>
+                <div className="font-bold text-sm">
+                  {selectedCityIds.length} {selectedCityIds.length === 1 ? 'cidade selecionada' : 'cidades selecionadas'}
+                </div>
+                <div className="text-xs text-emerald-400 font-semibold">
+                  Valor Total: {formatCurrency(totalPriceToPay)} (1 único comprovante)
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition-colors flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Limpar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenReserveModal}
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>Anexar Comprovante ({formatCurrency(totalPriceToPay)})</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Reserva com Envio de 1 Comprovante para Múltiplos Nomes */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-emerald-500" />
+                  Confirmar Escolha ({selectedCityIds.length} Cidades)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  1 único comprovante de pagamento associado a todos os seus nomes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseReserveModal}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Cidades Selecionadas e Valor Total */}
+            <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs uppercase font-bold text-emerald-600 dark:text-emerald-400">
+                  Cidades Escolhidas ({selectedCityIds.length})
+                </span>
+                <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                  Total: {formatCurrency(totalPriceToPay)}
+                </span>
+              </div>
+
+              {/* Badges das Cidades */}
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                {selectedBilhetesList.map((b) => (
+                  <span
+                    key={b.id}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-sm"
+                  >
+                    <span>#{b.number} {b.displayName}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {submitError && (
+              <div className="p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-xl text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            {/* Formulário com Campos Obrigatórios marcados com 1 único asterisco vermelho */}
+            <form onSubmit={handleSubmitReserve} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Nome Completo <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: João da Silva"
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Telefone / WhatsApp <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="(00) 90000-0000"
+                    value={buyerPhone}
+                    onChange={(e) => setBuyerPhone(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  E-mail (Opcional)
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    placeholder="joao@exemplo.com"
+                    value={buyerEmail}
+                    onChange={(e) => setBuyerEmail(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Upload do Único Comprovante de Pagamento (ESTRITAMENTE OBRIGATÓRIO) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Comprovante de Pagamento do PIX ({formatCurrency(totalPriceToPay)}) <span className="text-red-500">*</span>
+                </label>
+
+                <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 rounded-2xl p-4 text-center transition-colors">
+                  {receiptPreview ? (
+                    <div className="space-y-3">
+                      <div className="relative h-44 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <img
+                          src={receiptPreview}
+                          alt="Comprovante de pagamento"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span className="truncate max-w-[200px]">{receiptFileName}</span>
+                        <label className="text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline">
+                          Alterar imagem
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleFileChange}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center cursor-pointer py-4">
+                      <Upload className="w-8 h-8 text-emerald-500 mb-2" />
+                      <span className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                        Clique para anexar o comprovante de {formatCurrency(totalPriceToPay)}
+                      </span>
+                      <span className="text-xs text-slate-400 mt-1">
+                        Formatos aceitos: JPG, PNG ou WEBP (Máx: 5MB)
+                      </span>
+                      <input
+                        type="file"
+                        required
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+                <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                  * Este único comprovante ficará associado a todos os {selectedCityIds.length} nomes selecionados.
+                </p>
+              </div>
+
+              {/* Botões de Ação */}
+              <div className="pt-2 flex items-center justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={handleCloseReserveModal}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={submitting || !receiptBase64}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-emerald-600/30 transition-all flex items-center gap-2"
+                >
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      <span>Enviando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Confirmar e Marcar {selectedCityIds.length} Cidades</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Sucesso */}
+      {successModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+
+            <h3 className="text-xl font-black text-slate-900 dark:text-white">
+              Comprovante Enviado com Sucesso!
+            </h3>
+
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {successModal}
+            </p>
+
+            <button
+              onClick={() => setSuccessModal(null)}
+              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md shadow-emerald-600/20 transition-all"
+            >
+              OK, Entendi
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

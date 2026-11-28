@@ -1,0 +1,161 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  LayoutDashboard,
+  Ticket,
+  Trophy,
+  FileSpreadsheet,
+  ShieldAlert,
+  Building2,
+  ExternalLink,
+  UserCheck,
+  Sparkles,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface SidebarProps {
+  userRole?: string;
+}
+
+export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
+  const pathname = usePathname();
+
+  const isSuperadmin = userRole === 'SUPERADMIN';
+
+  const menuItems = [
+    {
+      title: 'Visão Geral',
+      href: '/admin',
+      icon: LayoutDashboard,
+      superadminOnly: false,
+    },
+    {
+      title: 'Bilhetes & Comprovantes',
+      href: '/admin/bilhetes',
+      icon: Ticket,
+      superadminOnly: false,
+    },
+    {
+      title: '4 Prêmios & Sorteio',
+      href: '/admin/sorteio',
+      icon: Trophy,
+      superadminOnly: false,
+    },
+    {
+      title: 'Importação Excel',
+      href: '/admin/importar',
+      icon: FileSpreadsheet,
+      superadminOnly: false,
+    },
+    {
+      title: 'Meu Perfil',
+      href: '/admin/perfil',
+      icon: UserCheck,
+      superadminOnly: false,
+    },
+    // Menus visíveis exclusivamente para o Superadmin
+    {
+      title: 'Auditoria do Sistema',
+      href: '/admin/auditoria',
+      icon: ShieldAlert,
+      superadminOnly: true,
+    },
+    {
+      title: 'Tenants & Organizações',
+      href: '/admin/tenants',
+      icon: Building2,
+      superadminOnly: true,
+    },
+  ];
+
+  return (
+    <aside className="w-64 bg-slate-900 text-slate-200 min-h-screen flex flex-col border-r border-slate-800 select-none">
+      {/* Brand Header */}
+      <div className="p-6 border-b border-slate-800 flex items-center justify-between">
+        <Link href="/admin" className="flex items-center space-x-3 group">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="font-bold text-white text-base tracking-tight leading-tight">
+              Rifa Brasil
+            </div>
+            <div className="text-[11px] text-emerald-400 font-medium">
+              200 Cidades • R$ 20,00
+            </div>
+          </div>
+        </Link>
+      </div>
+
+      {/* Navigation */}
+      <div className="flex-1 py-6 px-4 space-y-1 overflow-y-auto">
+        <div className="px-3 mb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+          Administração
+        </div>
+
+        {menuItems
+          .filter((item) => !item.superadminOnly || isSuperadmin)
+          .map((item) => {
+            const isActive = pathname === item.href;
+            const Icon = item.icon;
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group',
+                  isActive
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                )}
+              >
+                <div className="flex items-center space-x-3">
+                  <Icon
+                    className={cn(
+                      'w-5 h-5 transition-colors',
+                      isActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-400'
+                    )}
+                  />
+                  <span>{item.title}</span>
+                </div>
+                {item.superadminOnly && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider">
+                    Super
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+
+        <div className="pt-6 px-3 mb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+          Público
+        </div>
+
+        <Link
+          href="/"
+          target="_blank"
+          className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all group border border-slate-800/60"
+        >
+          <div className="flex items-center space-x-3">
+            <ExternalLink className="w-5 h-5 text-emerald-400" />
+            <span>Ver Rifa Pública</span>
+          </div>
+          <span className="text-[10px] text-slate-400 group-hover:text-white">Abrir</span>
+        </Link>
+      </div>
+
+      {/* Footer info */}
+      <div className="p-4 border-t border-slate-800 text-xs text-slate-500 flex flex-col gap-1">
+        <div className="flex items-center justify-between">
+          <span>Multitenant v1.0</span>
+          <span className="text-emerald-400 font-medium">Online</span>
+        </div>
+        <div className="text-[10px] text-slate-400">Hospedagem compatível com Vercel</div>
+      </div>
+    </aside>
+  );
+}

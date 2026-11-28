@@ -1,0 +1,183 @@
+import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { checkRateLimit, validateImageUpload, sanitizeString } from '@/lib/security';
+import { logAudit } from '@/lib/audit';
+import { AuditAction, BilheteStatus } from '@/lib/types/enums';
+
+export const dynamic = 'force-dynamic';
+
+const reserveSchema = z.object({
+  bilheteIds: z.array(z.string().min(1)).min(1, 'Selecione ao menos um nome de cidade').optional(),
+  bilheteId: z.string().min(1).optional(), // Compatibilidade com seleção individual
+  buyerName: z.string().min(3, 'Nome do comprador é obrigatório (mínimo 3 caracteres)'),
+  buyerPhone: z.string().min(10, 'Telefone/WhatsApp é obrigatório com DDD'),
+  buyerEmail: z.string().email('E-mail em formato inválido').optional().or(z.literal('')),
+  receiptBase64: z.string().min(1, 'A imagem do comprovante de pagamento é estritamente obrigatória'),
+  receiptFileName: z.string().min(1, 'Nome do arquivo é obrigatório'),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    const userAgent = req.headers.get('user-agent') || 'desconhecido';
+
+    // Rate Limiting para evitar spam
+    const { allowed } = checkRateLimit(`reserve_${ip}`, 10, 60 * 1000);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Muitas tentativas de reserva. Aguarde um momento antes de tentar novamente.' },
+        { status: 429 }
+      );
+    }
+
+    const body = await req.json();
+    const result = reserveSchema.safeParse(body);
+    if (!result.success) {
+      return NextResponse.json(
+        { error: result.error.errors[0]?.message || 'Dados inválidos' },
+        { status: 400 }
+      );
+    }
+
+    const {
+      bilheteIds: rawBilheteIds,
+      bilheteId,
+      buyerName,
+      buyerPhone,
+      buyerEmail,
+      receiptBase64,
+      receiptFileName,
+    } = result.data;
+
+    // Unifica a lista de IDs de bilhetes selecionados
+    const targetIds: string[] = rawBilheteIds && rawBilheteIds.length > 0
+      ? rawBilheteIds
+      : bilheteId
+      ? [bilheteId]
+      : [];
+
+    if (targetIds.length === 0) {
+      return NextResponse.json(
+        { error: 'Nenhum bilhete selecionado para compra.' },
+        { status: 400 }
+      );
+    }
+
+    // 1. Validar estrutura do Base64 da imagem
+    const base64Parts = receiptBase64.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+    if (!base64Parts) {
+      return NextResponse.json(
+        { error: 'Formato de imagem inválido. Envie uma imagem válida nos formatos JPG, PNG ou WEBP.' },
+        { status: 400 }
+      );
+    }
+
+    const mimeType = base64Parts[1];
+    const base64Data = base64Parts[2];
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    // 2. Validação rigorosa de arquivo (MIME, extensão, tamanho máx 5MB, random UUID)
+    const validation = validateImageUpload(receiptFileName, mimeType, buffer.length);
+    if (!validation.valid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+
+    // 3. Buscar todos os bilhetes selecionados no banco
+    const bilhetes = await prisma.bilhete.findMany({
+      where: {
+        id: { in: targetIds },
+        isDeleted: false,
+      },
+      include: { rifa: true },
+    });
+
+    if (bilhetes.length !== targetIds.length) {
+      return NextResponse.json(
+        { error: 'Um ou mais bilhetes selecionados não foram encontrados.' },
+        { status: 404 }
+      );
+    }
+
+    // 4. Verificar se TODOS estão DISPONÍVEIS
+    const unavailable = bilhetes.filter((b) => b.status !== BilheteStatus.DISPONIVEL);
+    if (unavailable.length > 0) {
+      const names = unavailable.map((b) => `"${b.displayName}"`).join(', ');
+      return NextResponse.json(
+        {
+          error: `As seguintes cidades já foram marcadas por outra pessoa: ${names}. Por favor, desmarque-as e escolha cidades disponíveis.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // 5. Associar todos os nomes ao MESMO cadastro e MESMO comprovante (Purchase Group)
+    const purchaseGroupId = crypto.randomUUID();
+    const cleanBuyerName = sanitizeString(buyerName);
+    const cleanBuyerPhone = sanitizeString(buyerPhone);
+    const cleanBuyerEmail = buyerEmail ? sanitizeString(buyerEmail) : null;
+    const ticketPrice = bilhetes[0]?.rifa.price || 20.00;
+    const totalAmount = bilhetes.length * ticketPrice;
+    const now = new Date();
+
+    // Atualização em massa associando todos os nomes ao mesmo comprovante
+    await prisma.bilhete.updateMany({
+      where: { id: { in: targetIds } },
+      data: {
+        status: BilheteStatus.RESERVADO,
+        buyerName: cleanBuyerName,
+        buyerPhone: cleanBuyerPhone,
+        buyerEmail: cleanBuyerEmail,
+        purchaseGroupId,
+        totalPaid: totalAmount,
+        receiptImage: buffer, // Imagem em formato binário bytea no PostgreSQL
+        receiptUrl: receiptBase64, // Base64 data URI no PostgreSQL
+        receiptMimeType: mimeType,
+        receiptFileName: validation.safeFileName,
+        reservedAt: now,
+      },
+    });
+
+    // 6. Registrar no Módulo de Auditoria
+    await logAudit({
+      tenantId: bilhetes[0].rifa.tenantId,
+      action: AuditAction.UPLOAD_COMPROVANTE,
+      entity: 'Bilhete',
+      entityId: purchaseGroupId,
+      ipAddress: ip,
+      userAgent,
+      details: {
+        purchaseGroupId,
+        totalTickets: bilhetes.length,
+        totalAmount,
+        cities: bilhetes.map((b) => b.displayName),
+        buyerName: cleanBuyerName,
+        buyerPhone: cleanBuyerPhone,
+        safeFileName: validation.safeFileName,
+        fileSizeKb: Math.round(buffer.length / 1024),
+        storage: 'DATABASE_POSTGRESQL',
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: `${bilhetes.length} cidade(s) reservada(s) com sucesso com 1 único comprovante anexado!`,
+      totalAmount,
+      totalTickets: bilhetes.length,
+      purchaseGroupId,
+      bilhetes: bilhetes.map((b) => ({
+        id: b.id,
+        number: b.number,
+        displayName: b.displayName,
+        status: BilheteStatus.RESERVADO,
+      })),
+    });
+  } catch (error) {
+    console.error('Erro ao reservar bilhetes com comprovante compartilhado:', error);
+    return NextResponse.json(
+      { error: 'Erro interno ao processar a reserva e o comprovante' },
+      { status: 500 }
+    );
+  }
+}
