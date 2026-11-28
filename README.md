@@ -91,12 +91,16 @@ npm run dev
 
 ---
 
-## ☁️ Hospedagem na Vercel
+## ☁️ Hospedagem na Vercel com Banco Neon
+
+Para o guia detalhado passo a passo de publicação na **Vercel** com banco **Neon PostgreSQL Serverless**, consulte o arquivo completo:
+👉 **[GUIA_VERCEL_NEON.md](GUIA_VERCEL_NEON.md)**
 
 1. Suba o código para o GitHub (veja as instruções em [ORIENTACOES_GITHUB.md](ORIENTACOES_GITHUB.md)).
-2. Importe o repositório na **Vercel**.
-3. Adicione as variáveis de ambiente:
-   - `DATABASE_URL`: String de conexão do PostgreSQL (Neon, Supabase ou Vercel Postgres).
+2. Crie o banco no [Neon](https://neon.tech) com connection pooling (`-pooler`).
+3. Importe o repositório na **Vercel**.
+4. Adicione as variáveis de ambiente:
+   - `DATABASE_URL`: String de conexão do Neon com `-pooler` e `?sslmode=require`.
    - `JWT_SECRET`: Chave secreta aleatória com 64+ caracteres.
    - `NEXT_PUBLIC_APP_URL`: URL da sua aplicação na Vercel.
-4. Execute `npx prisma db push` e `node prisma/seed.js` conectando-se ao banco na nuvem.
+5. Execute `npx prisma db push` e `node prisma/seed.js` conectando-se ao banco Neon.

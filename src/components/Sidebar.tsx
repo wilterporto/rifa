@@ -13,14 +13,21 @@ import {
   ExternalLink,
   UserCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface SidebarProps {
   userRole?: string;
+  isMobile?: boolean;
+  onClose?: () => void;
 }
 
-export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
+export default function Sidebar({
+  userRole = 'ADMIN',
+  isMobile = false,
+  onClose,
+}: SidebarProps) {
   const pathname = usePathname();
 
   const isSuperadmin = userRole === 'SUPERADMIN';
@@ -78,10 +85,14 @@ export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
   ];
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-200 min-h-screen flex flex-col border-r border-slate-800 select-none">
+    <aside className="w-64 bg-slate-900 text-slate-200 h-full min-h-screen flex flex-col border-r border-slate-800 select-none">
       {/* Brand Header */}
-      <div className="p-6 border-b border-slate-800 flex items-center justify-between">
-        <Link href="/admin" className="flex items-center space-x-3 group">
+      <div className="p-5 sm:p-6 border-b border-slate-800 flex items-center justify-between">
+        <Link
+          href="/admin"
+          onClick={onClose}
+          className="flex items-center space-x-3 group"
+        >
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
             <Sparkles className="w-6 h-6" />
           </div>
@@ -90,10 +101,20 @@ export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
               Rifa Brasil
             </div>
             <div className="text-[11px] text-emerald-400 font-medium">
-              200 Cidades • R$ 20,00
+              Painel de Controle
             </div>
           </div>
         </Link>
+
+        {isMobile && (
+          <button
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            aria-label="Fechar menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Navigation */}
@@ -112,6 +133,7 @@ export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={onClose}
                 className={cn(
                   'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all group',
                   isActive
@@ -144,23 +166,28 @@ export default function Sidebar({ userRole = 'ADMIN' }: SidebarProps) {
         <Link
           href="/"
           target="_blank"
+          onClick={onClose}
           className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all group border border-slate-800/60"
         >
           <div className="flex items-center space-x-3">
             <ExternalLink className="w-5 h-5 text-emerald-400" />
-            <span>Ver Rifa Pública</span>
+            <span>Página da Rifa</span>
           </div>
-          <span className="text-[10px] text-slate-400 group-hover:text-white">Abrir</span>
+          <span className="text-[10px] text-slate-500 group-hover:text-slate-400">
+            Abrir
+          </span>
         </Link>
       </div>
 
-      {/* Footer info */}
-      <div className="p-4 border-t border-slate-800 text-xs text-slate-500 flex flex-col gap-1">
+      {/* Footer / Version */}
+      <div className="p-4 border-t border-slate-800 text-xs text-slate-400 flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <span>Multitenant v1.0</span>
-          <span className="text-emerald-400 font-medium">Online</span>
+          <span className="font-semibold text-slate-400">Rifa Oficial</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
+            v2.0
+          </span>
         </div>
-        <div className="text-[10px] text-slate-400">Hospedagem compatível com Vercel</div>
+        <p className="text-[10px] text-slate-400">Hospedado na Vercel • Neon DB</p>
       </div>
     </aside>
   );

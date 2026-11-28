@@ -286,7 +286,7 @@ export default function PublicRifaPage() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 pb-32 sm:pb-36">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
@@ -342,30 +342,30 @@ export default function PublicRifaPage() {
                   Escolha uma ou mais cidades inusitadas (como <strong>Quebrangulo - AL</strong>, <strong>Jacaré dos Homens - AL</strong> ou <strong>Marimbondo - AL</strong>), envie um único comprovante PIX e concorra a 4 prêmios incríveis!
                 </p>
 
-                <div className="pt-2 flex flex-wrap items-center gap-4">
-                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 max-w-2xl">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
                       Valor por Nome
                     </span>
-                    <span className="text-2xl sm:text-3xl font-black text-white">
+                    <span className="text-xl sm:text-3xl font-black text-white">
                       {formatCurrency(data.price)}
                     </span>
                   </div>
 
-                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
                       Total
                     </span>
-                    <span className="text-2xl sm:text-3xl font-black text-white">
+                    <span className="text-xl sm:text-3xl font-black text-white">
                       {data.totalNumbers} {data.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'}
                     </span>
                   </div>
 
-                  <div className="px-5 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <span className="text-xs uppercase tracking-wider text-emerald-300 font-bold block">
+                  <div className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                    <span className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-300 font-bold block">
                       Prêmios
                     </span>
-                    <span className="text-2xl sm:text-3xl font-black text-amber-300">
+                    <span className="text-xl sm:text-3xl font-black text-amber-300">
                       {data.prizes.length} Contemplados
                     </span>
                   </div>
@@ -679,7 +679,7 @@ export default function PublicRifaPage() {
                       key={bilhete.id}
                       onClick={() => toggleSelectCity(bilhete)}
                       disabled={!isDisponivel}
-                      className={`relative p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between h-28 group ${
+                      className={`relative p-2.5 sm:p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[6.5rem] sm:h-28 group ${
                         isContemplado
                           ? 'bg-amber-500/10 border-amber-500 shadow-md shadow-amber-500/20 ring-2 ring-amber-500/30'
                           : isSelected
@@ -772,8 +772,8 @@ export default function PublicRifaPage() {
 
       {/* Barra Flutuante de Seleção Múltipla */}
       {selectedCityIds.length > 0 && (
-        <div className="fixed bottom-4 inset-x-4 max-w-4xl mx-auto z-40 animate-in slide-in-from-bottom-5 duration-200">
-          <div className="bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="fixed bottom-3 sm:bottom-4 inset-x-3 sm:inset-x-4 max-w-4xl mx-auto z-40 animate-in slide-in-from-bottom-5 duration-200">
+          <div className="bg-slate-900 text-white p-3 sm:p-4 rounded-2xl shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center font-black text-white shrink-0">
                 {selectedCityIds.length}
@@ -813,8 +813,8 @@ export default function PublicRifaPage() {
 
       {/* Modal de Reserva com Envio de 1 Comprovante para Múltiplos Nomes */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-5 sm:p-8 shadow-2xl space-y-4 sm:space-y-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
