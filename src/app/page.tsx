@@ -24,6 +24,7 @@ import {
   Trash2,
   Download,
   FileCheck2,
+  FileText,
   Printer,
   TrendingUp,
   Percent,
@@ -165,16 +166,45 @@ export default function PublicRifaPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setSubmitError('Por favor, selecione apenas arquivos de imagem (JPG, PNG ou WEBP).');
+    const isImage = file.type.startsWith('image/');
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+    if (!isImage && !isPdf) {
+      setSubmitError('Por favor, selecione um arquivo de imagem (JPG, PNG, WEBP) ou documento PDF.');
       return;
     }
 
+    // Se for PDF: ler diretamente como DataURL e validar tamanho até 5MB
+    if (isPdf) {
+      if (file.size > 5 * 1024 * 1024) {
+        setSubmitError('O arquivo PDF excede o limite máximo permitido de 5MB.');
+        return;
+      }
+
+      setSubmitError(null);
+      setCompressingImage(false);
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const base64 = reader.result as string;
+        setReceiptBase64(base64);
+        setReceiptPreview(base64);
+        setReceiptFileName(file.name);
+        setCompressionInfo({
+          originalFormatted: `${(file.size / 1024).toFixed(1)} KB`,
+          compressedFormatted: `${(file.size / 1024).toFixed(1)} KB (PDF Oficial)`,
+          reductionPercent: 0,
+        });
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    // Se for imagem: compactação automática no cliente para evitar payload pesado
     try {
       setCompressingImage(true);
       setSubmitError(null);
 
-      // Compactação automática no cliente para evitar payload pesado e lentidão
       const result = await compressImage(file, 1280, 1280, 0.75);
       setReceiptBase64(result.base64);
       setReceiptPreview(result.base64);
@@ -1106,21 +1136,38 @@ export default function PublicRifaPage() {
                     </div>
                   ) : receiptPreview ? (
                     <div className="space-y-3">
-                      <div className="relative h-44 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        <img
-                          src={receiptPreview}
-                          alt="Comprovante de pagamento"
-                          className="w-full h-full object-contain"
-                        />
+                      <div className="relative h-44 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center p-4">
+                        {receiptPreview.startsWith('data:application/pdf') || receiptFileName.toLowerCase().endsWith('.pdf') ? (
+                          <div className="flex flex-col items-center justify-center text-center space-y-2">
+                            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-inner">
+                              <FileText className="w-8 h-8" />
+                            </div>
+                            <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate max-w-xs block">
+                              {receiptFileName}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                              Documento PDF Oficial Anexado
+                            </span>
+                          </div>
+                        ) : (
+                          <img
+                            src={receiptPreview}
+                            alt="Comprovante de pagamento"
+                            className="w-full h-full object-contain"
+                          />
+                        )}
                       </div>
 
                       {compressionInfo && (
                         <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300 font-bold flex items-center justify-between">
                           <span className="flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Compactação concluída:
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-500" />{' '}
+                            {compressionInfo.reductionPercent > 0 ? 'Compactação concluída:' : 'Arquivo validado:'}
                           </span>
                           <span>
-                            {compressionInfo.originalFormatted} → {compressionInfo.compressedFormatted} (-{compressionInfo.reductionPercent}%)
+                            {compressionInfo.reductionPercent > 0
+                              ? `${compressionInfo.originalFormatted} → ${compressionInfo.compressedFormatted} (-${compressionInfo.reductionPercent}%)`
+                              : compressionInfo.compressedFormatted}
                           </span>
                         </div>
                       )}
@@ -1128,10 +1175,10 @@ export default function PublicRifaPage() {
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                         <span className="truncate max-w-[200px]">{receiptFileName}</span>
                         <label className="text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline">
-                          Alterar imagem
+                          Alterar arquivo
                           <input
                             type="file"
-                            accept="image/jpeg,image/png,image/webp"
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
                             onChange={handleFileChange}
                             className="hidden"
                           />
@@ -1145,12 +1192,12 @@ export default function PublicRifaPage() {
                         Clique para anexar o comprovante de {formatCurrency(totalPriceToPay)}
                       </span>
                       <span className="text-xs text-slate-400 mt-1">
-                        Formatos aceitos: JPG, PNG ou WEBP (Compactação automática)
+                        Formatos aceitos: JPG, PNG, WEBP ou PDF (Até 5MB)
                       </span>
                       <input
                         type="file"
                         required
-                        accept="image/jpeg,image/png,image/webp"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
                         onChange={handleFileChange}
                         className="hidden"
                       />

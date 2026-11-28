@@ -51,12 +51,13 @@ export function sanitizeString(input: string): string {
 
 /**
  * Validação rigorosa de arquivo de comprovante:
- * - MIME-types aceitos: image/jpeg, image/png, image/webp
- * - Extensões aceitas: .jpg, .jpeg, .png, .webp
+ * - MIME-types aceitos: image/jpeg, image/png, image/webp, application/pdf
+ * - Extensões aceitas: .jpg, .jpeg, .png, .webp, .pdf
  * - Tamanho máximo: 5MB
  * - Renomeação com hash aleatório (UUIDv4)
  */
-export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const ALLOWED_RECEIPT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const ALLOWED_IMAGE_MIME_TYPES = ALLOWED_RECEIPT_MIME_TYPES; // Compatibilidade com chamadas existentes
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
 export interface FileValidationResult {
@@ -77,21 +78,21 @@ export function validateImageUpload(
     };
   }
 
-  if (!ALLOWED_IMAGE_MIME_TYPES.includes(mimeType.toLowerCase())) {
+  if (!ALLOWED_RECEIPT_MIME_TYPES.includes(mimeType.toLowerCase())) {
     return {
       valid: false,
-      error: 'Formato de imagem inválido. Aceitos apenas JPEG, PNG e WEBP.',
+      error: 'Formato de arquivo inválido. Aceitos apenas JPEG, PNG, WEBP e PDF.',
     };
   }
 
   const extensionMatch = fileName.match(/\.([a-zA-Z0-9]+)$/);
   const extension = extensionMatch ? extensionMatch[1].toLowerCase() : '';
-  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+  const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 
   if (!allowedExtensions.includes(extension)) {
     return {
       valid: false,
-      error: 'Extensão de arquivo não permitida. Use .jpg, .jpeg, .png ou .webp.',
+      error: 'Extensão de arquivo não permitida. Use .jpg, .jpeg, .png, .webp ou .pdf.',
     };
   }
 

@@ -17,6 +17,8 @@ import {
   Lock,
   Copy,
   Check,
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
 import Link from 'next/link';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
@@ -274,13 +276,33 @@ export default function ReciboPublicPage({ params }: { params: { id: string } })
             </h3>
 
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 flex flex-col md:flex-row items-center gap-4">
-              <div className="relative max-w-xs w-full max-h-64 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm shrink-0">
+              <div className="relative max-w-xs w-full max-h-64 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm shrink-0 flex items-center justify-center p-2">
                 {data.receiptUrl ? (
-                  <img
-                    src={data.receiptUrl}
-                    alt="Comprovante de pagamento"
-                    className="w-full h-auto object-contain max-h-64"
-                  />
+                  data.receiptMimeType === 'application/pdf' || data.receiptUrl.startsWith('data:application/pdf') || (data.receiptFileName && data.receiptFileName.toLowerCase().endsWith('.pdf')) ? (
+                    <div className="p-4 flex flex-col items-center justify-center text-center space-y-2.5">
+                      <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-inner">
+                        <FileText className="w-7 h-7" />
+                      </div>
+                      <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate max-w-[200px] block">
+                        {data.receiptFileName || 'comprovante.pdf'}
+                      </span>
+                      <a
+                        href={data.receiptUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition-colors inline-flex items-center gap-1.5 shadow-sm"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Abrir Documento PDF</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <img
+                      src={data.receiptUrl}
+                      alt="Comprovante de pagamento"
+                      className="w-full h-auto object-contain max-h-64"
+                    />
+                  )
                 ) : (
                   <div className="p-8 text-center text-xs text-slate-400">
                     Comprovante armazenado no banco de dados

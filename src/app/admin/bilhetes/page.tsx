@@ -14,6 +14,7 @@ import {
   Filter,
   CheckCircle2,
   ExternalLink,
+  FileText,
 } from 'lucide-react';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
@@ -30,6 +31,7 @@ interface Bilhete {
   purchaseGroupId: string | null;
   totalPaid: number | null;
   receiptUrl: string | null;
+  receiptFileName?: string | null;
   reservedAt: string | null;
   paidAt: string | null;
 }
@@ -407,32 +409,52 @@ export default function BilhetesAdminPage() {
               )}
             </div>
 
-            {/* Imagem do Comprovante */}
-            <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-slate-950 max-h-80 flex flex-col items-center justify-center p-2 relative group">
+            {/* Visualização do Comprovante (Imagem ou PDF) */}
+            <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden bg-slate-950 max-h-80 flex flex-col items-center justify-center p-4 relative group">
               {viewingReceipt.receiptUrl ? (
-                <>
-                  <img
-                    src={`/api/images/bilhete/${viewingReceipt.id}`}
-                    alt="Comprovante de pagamento anexado no banco de dados"
-                    className="max-h-72 w-auto object-contain rounded-xl"
-                    onError={(e) => {
-                      if (viewingReceipt.receiptUrl) {
-                        (e.target as HTMLImageElement).src = viewingReceipt.receiptUrl;
-                      }
-                    }}
-                  />
-                  <a
-                    href={`/api/images/bilhete/${viewingReceipt.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[11px] font-bold flex items-center gap-1 backdrop-blur-md transition-all shadow-md"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Ver Original do Banco</span>
-                  </a>
-                </>
+                viewingReceipt.receiptUrl.startsWith('data:application/pdf') || viewingReceipt.receiptFileName?.toLowerCase().endsWith('.pdf') ? (
+                  <div className="p-6 flex flex-col items-center justify-center text-center space-y-3">
+                    <div className="w-16 h-16 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center shadow-inner">
+                      <FileText className="w-10 h-10" />
+                    </div>
+                    <div className="text-white text-xs font-bold truncate max-w-xs">
+                      {viewingReceipt.receiptFileName || 'comprovante.pdf'}
+                    </div>
+                    <a
+                      href={`/api/images/bilhete/${viewingReceipt.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Abrir Documento PDF no Navegador</span>
+                    </a>
+                  </div>
+                ) : (
+                  <>
+                    <img
+                      src={`/api/images/bilhete/${viewingReceipt.id}`}
+                      alt="Comprovante de pagamento anexado no banco de dados"
+                      className="max-h-72 w-auto object-contain rounded-xl"
+                      onError={(e) => {
+                        if (viewingReceipt.receiptUrl) {
+                          (e.target as HTMLImageElement).src = viewingReceipt.receiptUrl;
+                        }
+                      }}
+                    />
+                    <a
+                      href={`/api/images/bilhete/${viewingReceipt.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[11px] font-bold flex items-center gap-1 backdrop-blur-md transition-all shadow-md"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Ver Original do Banco</span>
+                    </a>
+                  </>
+                )
               ) : (
-                <p className="text-slate-400 py-10">Imagem não disponível</p>
+                <p className="text-slate-400 py-10">Arquivo não disponível</p>
               )}
             </div>
 

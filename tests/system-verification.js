@@ -426,6 +426,25 @@ async function runTests() {
     assert(rifaPublicPageContent.includes('% Vendas'), 'Tela da rifa exibe métrica de % Vendas');
     assert(rifaPublicPageContent.includes('% Faltante'), 'Tela da rifa exibe métrica de % Faltante');
 
+    // 20. Teste do Suporte a Comprovantes de Pagamento em PDF
+    const securityFilePath = path.join(__dirname, '../src/lib/security.ts');
+    assert(fs.existsSync(securityFilePath), 'Arquivo de segurança e validação de upload existe (security.ts)');
+    const securityContent = fs.readFileSync(securityFilePath, 'utf-8');
+    assert(securityContent.includes('application/pdf'), 'MIME type application/pdf incluído em ALLOWED_RECEIPT_MIME_TYPES');
+    assert(securityContent.includes("'pdf'"), 'Extensão .pdf incluída nas extensões permitidas');
+
+    const reservarRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/rifa/reservar/route.ts'), 'utf-8');
+    assert(reservarRouteContent.includes('PDF'), 'Rota de reserva menciona e suporta comprovantes em formato PDF');
+
+    assert(rifaPublicPageContent.includes('application/pdf'), 'Tela pública da rifa aceita upload de arquivos PDF');
+    assert(rifaPublicPageContent.includes('.pdf'), 'Tela pública da rifa trata arquivos com extensão .pdf');
+
+    const reciboPagePublicContent = fs.readFileSync(path.join(__dirname, '../src/app/recibo/[id]/page.tsx'), 'utf-8');
+    assert(reciboPagePublicContent.includes('application/pdf'), 'Página de recibo oficial possui renderizador e visualizador de comprovante PDF');
+
+    const adminBilhetesContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/bilhetes/page.tsx'), 'utf-8');
+    assert(adminBilhetesContent.includes('application/pdf'), 'Painel do administrador possui visualizador de comprovante em PDF');
+
     // 13. Limpeza das rifas temporárias de teste e reset de status
     await prisma.prize.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });
     await prisma.bilhete.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });

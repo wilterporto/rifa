@@ -66,8 +66,8 @@ export async function POST(req: NextRequest) {
     const targetIds: string[] = rawBilheteIds && rawBilheteIds.length > 0
       ? rawBilheteIds
       : bilheteId
-      ? [bilheteId]
-      : [];
+        ? [bilheteId]
+        : [];
 
     if (targetIds.length === 0) {
       return NextResponse.json(
@@ -76,11 +76,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. Validar estrutura do Base64 da imagem
-    const base64Parts = receiptBase64.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+    // 1. Validar estrutura do Base64 do comprovante (Imagem ou PDF)
+    const base64Parts = receiptBase64.match(/^data:([a-zA-Z0-9\/\-+]+);base64,(.+)$/);
     if (!base64Parts) {
       return NextResponse.json(
-        { error: 'Formato de imagem inválido. Envie uma imagem válida nos formatos JPG, PNG ou WEBP.' },
+        { error: 'Formato de arquivo inválido. Envie um comprovante válido nos formatos JPG, PNG, WEBP ou PDF.' },
         { status: 400 }
       );
     }
@@ -173,13 +173,13 @@ export async function POST(req: NextRequest) {
         tenantId: tenant.id,
         smtpConfig: tenant.smtpHost
           ? {
-              host: tenant.smtpHost,
-              port: tenant.smtpPort || 587,
-              user: tenant.smtpUser,
-              pass: tenant.smtpPass,
-              from: tenant.smtpFrom || `${tenant.name} <no-reply@rifa.com>`,
-              secure: tenant.smtpSecure,
-            }
+            host: tenant.smtpHost,
+            port: tenant.smtpPort || 587,
+            user: tenant.smtpUser,
+            pass: tenant.smtpPass,
+            from: tenant.smtpFrom || `${tenant.name} <no-reply@rifa.com>`,
+            secure: tenant.smtpSecure,
+          }
           : null,
         to: cleanBuyerEmail,
         buyerName: cleanBuyerName,
