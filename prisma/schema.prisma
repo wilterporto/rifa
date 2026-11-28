@@ -8,17 +8,23 @@ generator client {
 }
 
 model Tenant {
-  id        String     @id @default(uuid())
-  slug      String     @unique
-  name      String
-  isDeleted Boolean    @default(false)
-  deletedAt DateTime?
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id              String     @id @default(uuid())
+  slug            String     @unique
+  name            String
+  smtpHost        String?
+  smtpPort        Int?       @default(587)
+  smtpUser        String?
+  smtpPass        String?
+  smtpFrom        String?
+  smtpSecure      Boolean    @default(false)
+  isDeleted       Boolean    @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
-  users     User[]
-  rifas     Rifa[]
-  auditLogs AuditLog[]
+  users           User[]
+  rifas           Rifa[]
+  auditLogs       AuditLog[]
 }
 
 model User {
@@ -95,6 +101,9 @@ model Bilhete {
   buyerName       String?
   buyerPhone      String?
   buyerEmail      String?
+  wantEmailReceipt Boolean   @default(false)
+  receiptEmailSent Boolean   @default(false)
+  receiptEmailError String?
   purchaseGroupId String?   // Identificador único da compra de múltiplos nomes com 1 único comprovante
   totalPaid       Float?    // Valor total pago pelo grupo de nomes
   receiptImage    Bytes?    // Armazenamento binário do comprovante direto no banco de dados PostgreSQL (bytea)

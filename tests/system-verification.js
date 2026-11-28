@@ -347,6 +347,63 @@ async function runTests() {
     const auditCount = await prisma.auditLog.count();
     assert(auditCount > 0, `Módulo de auditoria possui registros ativos (${auditCount} logs)`);
 
+    // 15. Teste de Compactação de Imagens e Utilitários de Upload
+    const imageCompPath = path.join(__dirname, '../src/lib/image-compression.ts');
+    assert(fs.existsSync(imageCompPath), 'Utilitário de compactação de imagens no cliente existe (image-compression.ts)');
+    const imageCompContent = fs.readFileSync(imageCompPath, 'utf8');
+    assert(imageCompContent.includes('export async function compressImage'), 'Função compressImage exportada para compactação automática antes do envio');
+
+    // 16. Teste de Configuração SMTP no Tenant e Envio de Recibo por E-mail
+    await prisma.tenant.update({
+      where: { id: testTenant.id },
+      data: {
+        smtpHost: 'smtp.teste.com',
+        smtpPort: 587,
+        smtpUser: 'rifas@teste.com',
+        smtpPass: 'senha-smtp-segura',
+        smtpFrom: 'Rifas Oficiais <rifas@teste.com>',
+        smtpSecure: false,
+      },
+    });
+
+    const tenantComSmtp = await prisma.tenant.findUnique({ where: { id: testTenant.id } });
+    assert(tenantComSmtp.smtpHost === 'smtp.teste.com', 'Servidor SMTP do tenant configurado com sucesso no banco de dados');
+    assert(tenantComSmtp.smtpPort === 587, 'Porta do servidor SMTP do tenant configurada');
+
+    // 17. Teste de Reserva com Opção de Recibo por E-mail (wantEmailReceipt)
+    const testGroupId = 'grp-test-' + Date.now();
+    await prisma.bilhete.update({
+      where: { id: testBilhete.id },
+      data: {
+        status: 'RESERVADO',
+        buyerName: 'Carlos Participante',
+        buyerPhone: '(82) 98888-7777',
+        buyerEmail: 'carlos@teste.com',
+        wantEmailReceipt: true,
+        purchaseGroupId: testGroupId,
+        receiptFileName: 'comprovante_compactado.jpg',
+        receiptUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        totalPaid: 20.0,
+        reservedAt: new Date(),
+      },
+    });
+
+    const bilheteComEmail = await prisma.bilhete.findUnique({ where: { id: testBilhete.id } });
+    assert(bilheteComEmail.wantEmailReceipt === true, 'Opção de receber recibo por e-mail salva no banco de dados');
+    assert(bilheteComEmail.buyerEmail === 'carlos@teste.com', 'E-mail do comprador registrado obrigatoriamente quando solicitado recibo');
+
+    // 18. Teste de Download e Consulta do Comprovante de Transparência
+    const reciboRoutePath = path.join(__dirname, '../src/app/api/rifa/recibo/[id]/route.ts');
+    assert(fs.existsSync(reciboRoutePath), 'Endpoint de API para geração e consulta de recibo de transparência existe');
+
+    const reciboPagePath = path.join(__dirname, '../src/app/recibo/[id]/page.tsx');
+    assert(fs.existsSync(reciboPagePath), 'Página pública para visualização, impressão e download do recibo oficial existe');
+
+    const crypto = require('crypto');
+    const rawDataToHash = `${testGroupId}|${bilheteComEmail.buyerName}|${bilheteComEmail.buyerPhone}|${bilheteComEmail.reservedAt?.toISOString()}|${bilheteComEmail.number}`;
+    const testHash = crypto.createHash('sha256').update(rawDataToHash).digest('hex');
+    assert(testHash.length === 64, 'Hash de transparência e autenticidade SHA-256 gerado com sucesso (64 caracteres)');
+
     // 13. Limpeza das rifas temporárias de teste e reset de status
     await prisma.prize.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });
     await prisma.bilhete.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });

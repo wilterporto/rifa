@@ -17,6 +17,18 @@ export async function GET() {
       role: true,
       tenantId: true,
       lastLoginAt: true,
+      tenant: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          smtpHost: true,
+          smtpPort: true,
+          smtpUser: true,
+          smtpFrom: true,
+          smtpSecure: true,
+        },
+      },
     },
   });
 

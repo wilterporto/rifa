@@ -10,6 +10,12 @@ const profileUpdateSchema = z.object({
   email: z.string().email('E-mail inválido'),
   currentPassword: z.string().optional(),
   newPassword: z.string().optional(),
+  smtpHost: z.string().optional().nullable(),
+  smtpPort: z.number().optional().nullable(),
+  smtpUser: z.string().optional().nullable(),
+  smtpPass: z.string().optional().nullable(),
+  smtpFrom: z.string().optional().nullable(),
+  smtpSecure: z.boolean().optional(),
 });
 
 export async function PUT(req: NextRequest) {
@@ -28,7 +34,18 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const { name, email, currentPassword, newPassword } = result.data;
+    const {
+      name,
+      email,
+      currentPassword,
+      newPassword,
+      smtpHost,
+      smtpPort,
+      smtpUser,
+      smtpPass,
+      smtpFrom,
+      smtpSecure,
+    } = result.data;
 
     // Verificar se o e-mail já está em uso por outro usuário
     const existing = await prisma.user.findFirst({
@@ -59,6 +76,24 @@ export async function PUT(req: NextRequest) {
       where: { id: session.id },
       data: updateData,
     });
+
+    // Se o usuário pertencer a um tenant e foram informadas configurações de SMTP
+    if (session.tenantId && (smtpHost !== undefined || smtpUser !== undefined)) {
+      const tenantSmtpData: any = {};
+      if (smtpHost !== undefined) tenantSmtpData.smtpHost = smtpHost ? smtpHost.trim() : null;
+      if (smtpPort !== undefined) tenantSmtpData.smtpPort = smtpPort ? Number(smtpPort) : 587;
+      if (smtpUser !== undefined) tenantSmtpData.smtpUser = smtpUser ? smtpUser.trim() : null;
+      if (smtpPass !== undefined && smtpPass && smtpPass.trim()) {
+        tenantSmtpData.smtpPass = smtpPass.trim();
+      }
+      if (smtpFrom !== undefined) tenantSmtpData.smtpFrom = smtpFrom ? smtpFrom.trim() : null;
+      if (smtpSecure !== undefined) tenantSmtpData.smtpSecure = Boolean(smtpSecure);
+
+      await prisma.tenant.update({
+        where: { id: session.tenantId },
+        data: tenantSmtpData,
+      });
+    }
 
     await logAudit({
       tenantId: session.tenantId,

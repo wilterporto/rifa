@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { checkRateLimit, validateImageUpload, sanitizeString } from '@/lib/security';
 import { logAudit } from '@/lib/audit';
+import { sendReceiptEmail } from '@/lib/email';
 import { AuditAction, BilheteStatus } from '@/lib/types/enums';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,7 @@ const reserveSchema = z.object({
   buyerName: z.string().min(3, 'Nome do comprador é obrigatório (mínimo 3 caracteres)'),
   buyerPhone: z.string().min(10, 'Telefone/WhatsApp é obrigatório com DDD'),
   buyerEmail: z.string().email('E-mail em formato inválido').optional().or(z.literal('')),
+  wantEmailReceipt: z.boolean().optional().default(false),
   receiptBase64: z.string().min(1, 'A imagem do comprovante de pagamento é estritamente obrigatória'),
   receiptFileName: z.string().min(1, 'Nome do arquivo é obrigatório'),
 });
@@ -47,9 +49,18 @@ export async function POST(req: NextRequest) {
       buyerName,
       buyerPhone,
       buyerEmail,
+      wantEmailReceipt,
       receiptBase64,
       receiptFileName,
     } = result.data;
+
+    // Se o participante solicitou recibo por e-mail, o e-mail torna-se estritamente obrigatório
+    if (wantEmailReceipt && (!buyerEmail || !buyerEmail.trim())) {
+      return NextResponse.json(
+        { error: 'O e-mail é obrigatório para envio do recibo digital por e-mail.' },
+        { status: 400 }
+      );
+    }
 
     // Unifica a lista de IDs de bilhetes selecionados
     const targetIds: string[] = rawBilheteIds && rawBilheteIds.length > 0
@@ -90,7 +101,13 @@ export async function POST(req: NextRequest) {
         id: { in: targetIds },
         isDeleted: false,
       },
-      include: { rifa: true },
+      include: {
+        rifa: {
+          include: {
+            tenant: true,
+          },
+        },
+      },
     });
 
     if (bilhetes.length !== targetIds.length) {
@@ -129,6 +146,7 @@ export async function POST(req: NextRequest) {
         buyerName: cleanBuyerName,
         buyerPhone: cleanBuyerPhone,
         buyerEmail: cleanBuyerEmail,
+        wantEmailReceipt: Boolean(wantEmailReceipt),
         purchaseGroupId,
         totalPaid: totalAmount,
         receiptImage: buffer, // Imagem em formato binário bytea no PostgreSQL
@@ -139,7 +157,56 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // 6. Registrar no Módulo de Auditoria
+    // 6. Envio do Recibo por E-mail (se solicitado pelo comprador)
+    const tenant = bilhetes[0]?.rifa?.tenant;
+    let emailResult: { attempted: boolean; sent: boolean; message?: string; error?: string } = {
+      attempted: false,
+      sent: false,
+      message: '',
+    };
+
+    if (wantEmailReceipt && cleanBuyerEmail && tenant) {
+      const hostUrl = req.nextUrl?.origin || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+      const receiptDownloadUrl = `${hostUrl}/recibo/${purchaseGroupId}`;
+
+      emailResult = await sendReceiptEmail({
+        tenantId: tenant.id,
+        smtpConfig: tenant.smtpHost
+          ? {
+              host: tenant.smtpHost,
+              port: tenant.smtpPort || 587,
+              user: tenant.smtpUser,
+              pass: tenant.smtpPass,
+              from: tenant.smtpFrom || `${tenant.name} <no-reply@rifa.com>`,
+              secure: tenant.smtpSecure,
+            }
+          : null,
+        to: cleanBuyerEmail,
+        buyerName: cleanBuyerName,
+        buyerPhone: cleanBuyerPhone,
+        totalTickets: bilhetes.length,
+        totalAmount,
+        ticketNames: bilhetes.map((b) => b.displayName),
+        purchaseGroupId,
+        rifaTitle: bilhetes[0].rifa.title,
+        reservedAt: now,
+        receiptUrl: receiptDownloadUrl,
+        pixKey: bilhetes[0].rifa.pixKey,
+        pixName: bilhetes[0].rifa.pixName,
+      });
+
+      if (emailResult.attempted) {
+        await prisma.bilhete.updateMany({
+          where: { purchaseGroupId },
+          data: {
+            receiptEmailSent: emailResult.sent,
+            receiptEmailError: emailResult.error || null,
+          },
+        });
+      }
+    }
+
+    // 7. Registrar no Módulo de Auditoria
     await logAudit({
       tenantId: bilhetes[0].rifa.tenantId,
       action: AuditAction.UPLOAD_COMPROVANTE,
@@ -154,11 +221,16 @@ export async function POST(req: NextRequest) {
         cities: bilhetes.map((b) => b.displayName),
         buyerName: cleanBuyerName,
         buyerPhone: cleanBuyerPhone,
+        buyerEmail: cleanBuyerEmail,
+        wantEmailReceipt: Boolean(wantEmailReceipt),
+        emailSent: emailResult.sent,
         safeFileName: validation.safeFileName,
         fileSizeKb: Math.round(buffer.length / 1024),
         storage: 'DATABASE_POSTGRESQL',
       },
     });
+
+    const protocol = `GRP-${purchaseGroupId.substring(0, 8).toUpperCase()}`;
 
     return NextResponse.json({
       success: true,
@@ -166,6 +238,13 @@ export async function POST(req: NextRequest) {
       totalAmount,
       totalTickets: bilhetes.length,
       purchaseGroupId,
+      protocol,
+      receiptUrl: `/recibo/${purchaseGroupId}`,
+      emailReceipt: {
+        requested: Boolean(wantEmailReceipt),
+        sent: emailResult.sent,
+        message: emailResult.message,
+      },
       bilhetes: bilhetes.map((b) => ({
         id: b.id,
         number: b.number,

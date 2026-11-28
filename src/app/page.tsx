@@ -22,9 +22,13 @@ import {
   Crown,
   ShoppingBag,
   Trash2,
+  Download,
+  FileCheck2,
+  Printer,
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import { formatCurrency } from '@/lib/utils';
+import { compressImage } from '@/lib/image-compression';
 
 interface Prize {
   id: string;
@@ -86,12 +90,30 @@ export default function PublicRifaPage() {
   const [buyerName, setBuyerName] = useState('');
   const [buyerPhone, setBuyerPhone] = useState('');
   const [buyerEmail, setBuyerEmail] = useState('');
+  const [wantEmailReceipt, setWantEmailReceipt] = useState(false);
   const [receiptBase64, setReceiptBase64] = useState<string | null>(null);
   const [receiptFileName, setReceiptFileName] = useState<string>('');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [compressingImage, setCompressingImage] = useState(false);
+  const [compressionInfo, setCompressionInfo] = useState<{
+    originalFormatted: string;
+    compressedFormatted: string;
+    reductionPercent: number;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successModal, setSuccessModal] = useState<string | null>(null);
+  const [reservationSuccess, setReservationSuccess] = useState<{
+    protocol: string;
+    purchaseGroupId: string;
+    receiptUrl: string;
+    totalAmount: number;
+    totalTickets: number;
+    buyerName: string;
+    emailReceiptRequested?: boolean;
+    emailReceiptSent?: boolean;
+    emailMessage?: string;
+  } | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
 
   useEffect(() => {
@@ -135,7 +157,7 @@ export default function PublicRifaPage() {
     setSelectedCityIds([]);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -144,21 +166,25 @@ export default function PublicRifaPage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setSubmitError('O comprovante excede o tamanho máximo permitido de 5MB.');
-      return;
+    try {
+      setCompressingImage(true);
+      setSubmitError(null);
+
+      // Compactação automática no cliente para evitar payload pesado e lentidão
+      const result = await compressImage(file, 1280, 1280, 0.75);
+      setReceiptBase64(result.base64);
+      setReceiptPreview(result.base64);
+      setReceiptFileName(result.fileName);
+      setCompressionInfo({
+        originalFormatted: result.originalFormatted,
+        compressedFormatted: result.compressedFormatted,
+        reductionPercent: result.reductionPercent,
+      });
+    } catch (err: any) {
+      setSubmitError(err.message || 'Erro ao processar e compactar a imagem do comprovante.');
+    } finally {
+      setCompressingImage(false);
     }
-
-    setSubmitError(null);
-    setReceiptFileName(file.name);
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64String = reader.result as string;
-      setReceiptBase64(base64String);
-      setReceiptPreview(base64String);
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleOpenReserveModal = () => {
@@ -184,6 +210,10 @@ export default function PublicRifaPage() {
       setSubmitError('O Telefone / WhatsApp é obrigatório.');
       return;
     }
+    if (wantEmailReceipt && !buyerEmail.trim()) {
+      setSubmitError('O e-mail é obrigatório para envio do recibo digital.');
+      return;
+    }
     if (!receiptBase64) {
       setSubmitError('A imagem do comprovante de pagamento é obrigatória para marcar os nomes.');
       return;
@@ -201,6 +231,7 @@ export default function PublicRifaPage() {
           buyerName,
           buyerPhone,
           buyerEmail,
+          wantEmailReceipt,
           receiptBase64,
           receiptFileName,
         }),
@@ -209,6 +240,18 @@ export default function PublicRifaPage() {
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Falha ao processar reserva');
 
+      setReservationSuccess({
+        protocol: result.protocol || `GRP-${result.purchaseGroupId.substring(0, 8).toUpperCase()}`,
+        purchaseGroupId: result.purchaseGroupId,
+        receiptUrl: result.receiptUrl || `/recibo/${result.purchaseGroupId}`,
+        totalAmount: result.totalAmount,
+        totalTickets: result.totalTickets,
+        buyerName,
+        emailReceiptRequested: result.emailReceipt?.requested,
+        emailReceiptSent: result.emailReceipt?.sent,
+        emailMessage: result.emailReceipt?.message,
+      });
+
       setSuccessModal(
         `Parabéns, ${buyerName}! As ${selectedCityIds.length} cidades escolhidas foram marcadas com sucesso com seu único comprovante anexado. O organizador validará seu pagamento de ${formatCurrency(result.totalAmount)}!`
       );
@@ -216,6 +259,7 @@ export default function PublicRifaPage() {
       setReceiptBase64(null);
       setReceiptPreview(null);
       setReceiptFileName('');
+      setCompressionInfo(null);
       setIsModalOpen(false);
       await fetchRifa();
     } catch (err: any) {
@@ -928,15 +972,42 @@ export default function PublicRifaPage() {
                 </div>
               </div>
 
+              {/* Opção de Receber Recibo por E-mail */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={wantEmailReceipt}
+                    onChange={(e) => setWantEmailReceipt(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                      Deseja receber o recibo oficial da reserva por e-mail?
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                      Ao marcar esta opção, o preenchimento do e-mail abaixo torna-se obrigatório.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  E-mail (Opcional)
+                  {wantEmailReceipt ? (
+                    <>
+                      E-mail para Recebimento do Recibo <span className="text-red-500">*</span>
+                    </>
+                  ) : (
+                    'E-mail (Opcional)'
+                  )}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
-                    placeholder="joao@exemplo.com"
+                    required={wantEmailReceipt}
+                    placeholder={wantEmailReceipt ? 'seu-email@exemplo.com (Obrigatório)' : 'joao@exemplo.com (Opcional)'}
                     value={buyerEmail}
                     onChange={(e) => setBuyerEmail(e.target.value)}
                     className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -951,7 +1022,14 @@ export default function PublicRifaPage() {
                 </label>
 
                 <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 rounded-2xl p-4 text-center transition-colors">
-                  {receiptPreview ? (
+                  {compressingImage ? (
+                    <div className="py-8 flex flex-col items-center justify-center space-y-2">
+                      <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        Otimizando e compactando imagem do comprovante...
+                      </span>
+                    </div>
+                  ) : receiptPreview ? (
                     <div className="space-y-3">
                       <div className="relative h-44 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                         <img
@@ -960,6 +1038,18 @@ export default function PublicRifaPage() {
                           className="w-full h-full object-contain"
                         />
                       </div>
+
+                      {compressionInfo && (
+                        <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300 font-bold flex items-center justify-between">
+                          <span className="flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Compactação concluída:
+                          </span>
+                          <span>
+                            {compressionInfo.originalFormatted} → {compressionInfo.compressedFormatted} (-{compressionInfo.reductionPercent}%)
+                          </span>
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                         <span className="truncate max-w-[200px]">{receiptFileName}</span>
                         <label className="text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer hover:underline">
@@ -980,7 +1070,7 @@ export default function PublicRifaPage() {
                         Clique para anexar o comprovante de {formatCurrency(totalPriceToPay)}
                       </span>
                       <span className="text-xs text-slate-400 mt-1">
-                        Formatos aceitos: JPG, PNG ou WEBP (Máx: 5MB)
+                        Formatos aceitos: JPG, PNG ou WEBP (Compactação automática)
                       </span>
                       <input
                         type="file"
@@ -1030,28 +1120,76 @@ export default function PublicRifaPage() {
         </div>
       )}
 
-      {/* Modal de Sucesso */}
+      {/* Modal de Sucesso com Download do Comprovante de Transparência */}
       {successModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 text-center space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 text-center space-y-4 shadow-2xl">
             <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
-            <h3 className="text-xl font-black text-slate-900 dark:text-white">
-              Comprovante Enviado com Sucesso!
-            </h3>
+            <div>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                Reserva Registrada com Sucesso
+              </span>
+              <h3 className="text-xl font-black text-slate-900 dark:text-white mt-2">
+                Parabéns, {reservationSuccess?.buyerName || buyerName}!
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                Seus nomes foram marcados e seu comprovante compactado foi anexado para validação.
+              </p>
+            </div>
 
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              {successModal}
-            </p>
+            {reservationSuccess && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Protocolo Oficial:</span>
+                  <span className="font-mono font-black text-slate-900 dark:text-white">
+                    #{reservationSuccess.protocol}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Valor Total:</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(reservationSuccess.totalAmount)} ({reservationSuccess.totalTickets} nomes)
+                  </span>
+                </div>
+                {reservationSuccess.emailReceiptRequested && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>
+                      {reservationSuccess.emailReceiptSent
+                        ? 'Recibo oficial enviado com sucesso para o seu e-mail!'
+                        : reservationSuccess.emailMessage || 'Recibo pronto para download imediato abaixo.'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
-            <button
-              onClick={() => setSuccessModal(null)}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md shadow-emerald-600/20 transition-all"
-            >
-              OK, Entendi
-            </button>
+            <div className="space-y-2 pt-2">
+              {reservationSuccess?.receiptUrl && (
+                <Link
+                  href={reservationSuccess.receiptUrl}
+                  target="_blank"
+                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 text-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Baixar / Visualizar Comprovante Oficial</span>
+                </Link>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccessModal(null);
+                  setReservationSuccess(null);
+                }}
+                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs rounded-xl transition-colors"
+              >
+                Concluir e Voltar
+              </button>
+            </div>
           </div>
         </div>
       )}
