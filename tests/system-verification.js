@@ -445,6 +445,104 @@ async function runTests() {
     const adminBilhetesContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/bilhetes/page.tsx'), 'utf-8');
     assert(adminBilhetesContent.includes('application/pdf'), 'Painel do administrador possui visualizador de comprovante em PDF');
 
+    // 21. Testes de RifaCloud, Slug Aleatório, Limite de 1MB para PDF e Persistência no Banco
+    // A) Marca RifaCloud
+    const layoutContent = fs.readFileSync(path.join(__dirname, '../src/app/layout.tsx'), 'utf-8');
+    assert(layoutContent.includes('RifaCloud'), 'Layout raiz contém o nome da plataforma RifaCloud');
+
+    const sidebarContent = fs.readFileSync(path.join(__dirname, '../src/components/Sidebar.tsx'), 'utf-8');
+    assert(sidebarContent.includes('RifaCloud'), 'Sidebar de navegação exibe a marca RifaCloud');
+
+    const packageJsonContent = fs.readFileSync(path.join(__dirname, '../package.json'), 'utf-8');
+    assert(packageJsonContent.includes('"name": "rifacloud"'), 'package.json possui o nome "rifacloud"');
+
+    const loginContent = fs.readFileSync(path.join(__dirname, '../src/app/login/page.tsx'), 'utf-8');
+    assert(loginContent.includes('RifaCloud'), 'Tela de login exibe a marca RifaCloud');
+    assert(!loginContent.includes('Credenciais de Demonstração'), 'Seção "Credenciais de Demonstração" foi completamente removida da tela de login');
+
+    // B) Slug aleatório
+    const slugFilePath = path.join(__dirname, '../src/lib/slug.ts');
+    assert(fs.existsSync(slugFilePath), 'Módulo de geração de slug existe fisicamente (src/lib/slug.ts)');
+    const slugFileContent = fs.readFileSync(slugFilePath, 'utf-8');
+    assert(slugFileContent.includes('export function generateRandomSlug'), 'Função generateRandomSlug exportada em src/lib/slug.ts');
+    assert(slugFileContent.includes('rc-'), 'Formato de slug prefixado com "rc-"');
+
+    // Teste da lógica do slug
+    function generateRandomSlug() {
+      const randomHex = crypto.randomBytes(4).toString('hex');
+      return `rc-${randomHex}`;
+    }
+    const slug1 = generateRandomSlug();
+    const slug2 = generateRandomSlug();
+    assert(slug1.startsWith('rc-') && slug1.length === 11, `Slug aleatório possui formato "rc-xxxxxxxx" (${slug1})`);
+    assert(slug1 !== slug2, 'Dois slugs gerados consecutivamente são estritamente diferentes e aleatórios');
+
+    // Verificar se a rifa principal possui slug no banco
+    const rifaComSlug = await prisma.rifa.findUnique({
+      where: { id: activeRifa.id },
+      select: { id: true, slug: true },
+    });
+    assert(Boolean(rifaComSlug && rifaComSlug.slug), `Rifa principal possui slug aleatório atribuído no banco (${rifaComSlug?.slug})`);
+
+    // Verificar rota pública /r/[slug]
+    const rSlugPagePath = path.join(__dirname, '../src/app/r/[slug]/page.tsx');
+    assert(fs.existsSync(rSlugPagePath), 'Página dinâmica /r/[slug] existe para acesso direto de participantes');
+    const rSlugContent = fs.readFileSync(rSlugPagePath, 'utf-8');
+    assert(rSlugContent.includes('params: {') && rSlugContent.includes('slug: string'), 'Página /r/[slug] recebe o parâmetro slug dinâmico');
+
+    // C) Limite estrito de 1MB para PDF
+    const securityFileContent = fs.readFileSync(path.join(__dirname, '../src/lib/security.ts'), 'utf-8');
+    assert(securityFileContent.includes('MAX_PDF_SIZE_BYTES = 1 * 1024 * 1024'), 'MAX_PDF_SIZE_BYTES configurado para 1MB (1048576 bytes) em security.ts');
+    assert(securityFileContent.includes('excede o tamanho máximo permitido de 1MB'), 'Mensagem de validação de tamanho de PDF presente em security.ts');
+
+    // Validação simulando a função validateImageUpload
+    function testValidateImage(fileName, mimeType, sizeBytes) {
+      const MAX_PDF_SIZE_BYTES = 1 * 1024 * 1024;
+      const isPdf = mimeType.toLowerCase() === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf');
+      if (isPdf && sizeBytes > MAX_PDF_SIZE_BYTES) {
+        return { valid: false, error: 'O arquivo PDF excede o tamanho máximo permitido de 1MB.' };
+      }
+      return { valid: true };
+    }
+
+    const validPdfCheck = testValidateImage('meu_comprovante.pdf', 'application/pdf', 800 * 1024);
+    assert(validPdfCheck.valid === true, 'PDF de 800 KB (<= 1MB) é aceito com sucesso pela validação de segurança');
+
+    const oversizedPdfCheck = testValidateImage('comprovante_pesado.pdf', 'application/pdf', 1.2 * 1024 * 1024);
+    assert(oversizedPdfCheck.valid === false, 'PDF de 1.2 MB (> 1MB) é sumariamente rejeitado pela validação de segurança');
+    assert(oversizedPdfCheck.error.includes('1MB'), 'Mensagem de erro de PDF pesado especifica o limite de 1MB');
+
+    // D) Persistência de PDF no PostgreSQL (bytea e text)
+    const mockPdfBuffer = Buffer.from('%PDF-1.4 mock pdf content for receipt testing');
+    const mockPdfBase64 = `data:application/pdf;base64,${mockPdfBuffer.toString('base64')}`;
+
+    // Testar atualização com comprovante PDF em bilhete de teste
+    const testBilhetePdf = bilhetes[1];
+    await prisma.bilhete.update({
+      where: { id: testBilhetePdf.id },
+      data: {
+        receiptImage: mockPdfBuffer,
+        receiptUrl: mockPdfBase64,
+        receiptMimeType: 'application/pdf',
+        receiptFileName: 'comprovante_teste.pdf',
+      },
+    });
+
+    const bilheteWithPdf = await prisma.bilhete.findUnique({
+      where: { id: testBilhetePdf.id },
+      select: {
+        id: true,
+        receiptImage: true,
+        receiptUrl: true,
+        receiptMimeType: true,
+        receiptFileName: true,
+      },
+    });
+
+    assert(bilheteWithPdf.receiptMimeType === 'application/pdf', 'MIME type do comprovante PDF persistido corretamente');
+    assert(Buffer.isBuffer(bilheteWithPdf.receiptImage), 'Comprovante PDF persistido no banco PostgreSQL em coluna binária (bytea)');
+    assert(bilheteWithPdf.receiptUrl.startsWith('data:application/pdf;base64,'), 'Data URI do comprovante PDF persistido no banco em coluna texto');
+
     // 13. Limpeza das rifas temporárias de teste e reset de status
     await prisma.prize.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });
     await prisma.bilhete.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });

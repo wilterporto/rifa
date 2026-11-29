@@ -58,7 +58,8 @@ export function sanitizeString(input: string): string {
  */
 export const ALLOWED_RECEIPT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 export const ALLOWED_IMAGE_MIME_TYPES = ALLOWED_RECEIPT_MIME_TYPES; // Compatibilidade com chamadas existentes
-export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB para imagens
+export const MAX_PDF_SIZE_BYTES = 1 * 1024 * 1024;  // 1MB estrito para arquivos PDF
 
 export interface FileValidationResult {
   valid: boolean;
@@ -71,10 +72,21 @@ export function validateImageUpload(
   mimeType: string,
   fileSizeBytes: number
 ): FileValidationResult {
-  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
+  const isPdf = mimeType.toLowerCase() === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf');
+
+  // Limite estrito de 1MB para comprovantes em PDF
+  if (isPdf && fileSizeBytes > MAX_PDF_SIZE_BYTES) {
     return {
       valid: false,
-      error: 'O arquivo excede o tamanho máximo permitido de 5MB.',
+      error: 'O arquivo PDF excede o tamanho máximo permitido de 1MB.',
+    };
+  }
+
+  // Limite de 5MB para comprovantes em imagem
+  if (!isPdf && fileSizeBytes > MAX_FILE_SIZE_BYTES) {
+    return {
+      valid: false,
+      error: 'O arquivo de imagem excede o tamanho máximo permitido de 5MB.',
     };
   }
 

@@ -78,7 +78,7 @@ interface RifaData {
   bilhetes: Bilhete[];
 }
 
-export default function PublicRifaPage() {
+export default function PublicRifaPage({ params }: { params?: { slug?: string } }) {
   const [data, setData] = useState<RifaData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -123,12 +123,15 @@ export default function PublicRifaPage() {
 
   useEffect(() => {
     fetchRifa();
-  }, []);
+  }, [params?.slug]);
 
   const fetchRifa = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/rifa/public');
+      const url = params?.slug
+        ? `/api/rifa/public?slug=${encodeURIComponent(params.slug)}`
+        : '/api/rifa/public';
+      const res = await fetch(url);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Falha ao carregar a rifa');
       setData(json.rifa);
@@ -174,10 +177,10 @@ export default function PublicRifaPage() {
       return;
     }
 
-    // Se for PDF: ler diretamente como DataURL e validar tamanho até 5MB
+    // Se for PDF: ler diretamente como DataURL e validar tamanho até 1MB
     if (isPdf) {
-      if (file.size > 5 * 1024 * 1024) {
-        setSubmitError('O arquivo PDF excede o limite máximo permitido de 5MB.');
+      if (file.size > 1 * 1024 * 1024) {
+        setSubmitError('O arquivo PDF excede o limite máximo permitido de 1MB.');
         return;
       }
 
@@ -347,7 +350,7 @@ export default function PublicRifaPage() {
             </div>
             <div>
               <div className="font-extrabold text-slate-900 dark:text-white text-base sm:text-lg tracking-tight leading-none">
-                {data?.title || 'Rifa Brasil Oficial'}
+                {data?.title || 'RifaCloud'}
               </div>
               <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
                 {data?.totalNumbers || 200} {data?.ticketType === 'NUMEROS' ? 'Números' : 'Nomes'} • {formatCurrency(data?.price || 20)} • {data?.prizes?.length || 4} Prêmios
@@ -1192,7 +1195,7 @@ export default function PublicRifaPage() {
                         Clique para anexar o comprovante de {formatCurrency(totalPriceToPay)}
                       </span>
                       <span className="text-xs text-slate-400 mt-1">
-                        Formatos aceitos: JPG, PNG, WEBP ou PDF (Até 5MB)
+                        Formatos aceitos: JPG, PNG, WEBP (até 5MB) ou PDF (até 1MB)
                       </span>
                       <input
                         type="file"

@@ -18,6 +18,9 @@ import {
   ChevronRight,
   Radio,
   Sliders,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -43,6 +46,15 @@ export default function GerenciarRifasPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
+  const handleCopyLink = (slug: string) => {
+    if (typeof window === 'undefined') return;
+    const shareUrl = `${window.location.origin}/r/${slug}`;
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedSlug(slug);
+    setTimeout(() => setCopiedSlug(null), 2500);
+  };
 
   // Modal de Criação de Rifa
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -323,10 +335,17 @@ export default function GerenciarRifasPage() {
                         <div className="font-bold text-slate-900 dark:text-white text-base">
                           {rifa.title}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                          {rifa.ticketType === TicketType.NOMES
-                            ? NAMING_THEME_LABELS[rifa.namingTheme as NamingTheme] || rifa.namingTheme || 'Cidades'
-                            : 'Numeração Sequencial'}
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {rifa.ticketType === TicketType.NOMES
+                              ? NAMING_THEME_LABELS[rifa.namingTheme as NamingTheme] || rifa.namingTheme || 'Cidades'
+                              : 'Numeração Sequencial'}
+                          </span>
+                          {rifa.slug && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                              /r/{rifa.slug}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -415,6 +434,31 @@ export default function GerenciarRifasPage() {
 
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {rifa.slug && (
+                            <>
+                              <button
+                                onClick={() => handleCopyLink(rifa.slug)}
+                                className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                title="Copiar link compartilhável da rifa"
+                              >
+                                {copiedSlug === rifa.slug ? (
+                                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-4 h-4" />
+                                )}
+                              </button>
+                              <a
+                                href={`/r/${rifa.slug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                title="Abrir página pública da rifa em nova aba"
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                              </a>
+                            </>
+                          )}
+
                           {!isAtiva && (
                             <button
                               onClick={() => handleActivateRifa(rifa.id)}

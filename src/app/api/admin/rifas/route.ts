@@ -11,6 +11,7 @@ import {
   TICKET_QUANTITY_OPTIONS,
 } from '@/lib/types/enums';
 import { getThemeTicketItems } from '@/lib/catalogs';
+import { generateRandomSlug } from '@/lib/slug';
 
 export const dynamic = 'force-dynamic';
 
@@ -215,7 +216,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Executar criação atômica no banco de dados via transação Prisma
+    // 4. Gerar slug aleatório exclusivo para compartilhamento da rifa
+    let randomSlug = generateRandomSlug();
+    let existingSlug = await prisma.rifa.findUnique({ where: { slug: randomSlug } });
+    while (existingSlug) {
+      randomSlug = generateRandomSlug();
+      existingSlug = await prisma.rifa.findUnique({ where: { slug: randomSlug } });
+    }
+
+    // 5. Executar criação atômica no banco de dados via transação Prisma
     const novaRifa = await prisma.$transaction(async (tx) => {
       // Se solicitado ativar imediatamente, finaliza as rifas anteriormente ativas do mesmo tenant
       if (activateImmediately) {
@@ -225,10 +234,11 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Criação da Rifa
+      // Criação da Rifa com o slug aleatório gerado
       const rifa = await tx.rifa.create({
         data: {
           tenantId: targetTenantId,
+          slug: randomSlug,
           title: title.trim(),
           description: description.trim(),
           price: parsedPrice,

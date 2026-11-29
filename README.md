@@ -1,4 +1,4 @@
-# Sistema de Rifa das 200 Cidades Brasileiras 🇧🇷
+# RifaCloud - Plataforma Inteligente de Rifas Digitais 🇧🇷
 
 Sistema completo, moderno e seguro de rifa online com **200 nomes inusitados de cidades brasileiras** no formato `Cidade - UF`, desenvolvido em **Next.js (App Router)** com **TypeScript**, **Tailwind CSS**, **Prisma ORM** e preparado para hospedagem serverless na **Vercel** com banco de dados **PostgreSQL**.
 

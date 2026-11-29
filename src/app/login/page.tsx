@@ -50,10 +50,10 @@ export default function LoginPage() {
           <Sparkles className="w-7 h-7" />
         </div>
         <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-          Painel Administrativo
+          RifaCloud
         </h2>
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          Acesso seguro ao gerenciamento da Rifa das 200 Cidades Brasileiras
+          Acesso seguro ao painel de gerenciamento de rifas
         </p>
       </div>
 

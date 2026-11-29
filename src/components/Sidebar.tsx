@@ -98,10 +98,10 @@ export default function Sidebar({
           </div>
           <div>
             <div className="font-bold text-white text-base tracking-tight leading-tight">
-              Rifa Brasil
+              RifaCloud
             </div>
             <div className="text-[11px] text-emerald-400 font-medium">
-              Painel de Controle
+              Gestão de Rifas
             </div>
           </div>
         </Link>

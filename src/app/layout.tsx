@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Grande Rifa das Cidades Brasileiras - 200 Nomes',
+  title: 'RifaCloud - Plataforma Inteligente de Rifas',
   description:
-    'Participe da Grande Rifa temática das 200 Cidades Brasileiras. Apenas R$ 20,00 com 4 prêmios imperdíveis!',
+    'RifaCloud: Crie, compartilhe e gerencie rifas digitais com comprovação automática, links compartilháveis e total transparência.',
 };
 
 export default function RootLayout({

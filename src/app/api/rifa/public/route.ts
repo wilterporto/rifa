@@ -1,16 +1,26 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    // Busca a rifa ativa principal
+    const { searchParams } = new URL(req.url);
+    const slug = searchParams.get('slug');
+
+    // Busca por slug compartilhado exclusivo ou busca a rifa ativa principal
+    const whereClause: any = {
+      isDeleted: false,
+    };
+
+    if (slug) {
+      whereClause.slug = slug;
+    } else {
+      whereClause.status = 'ATIVA';
+    }
+
     const rifa = await prisma.rifa.findFirst({
-      where: {
-        status: 'ATIVA',
-        isDeleted: false,
-      },
+      where: whereClause,
       include: {
         prizes: {
           where: { isDeleted: false },
@@ -117,6 +127,7 @@ export async function GET() {
     return NextResponse.json({
       rifa: {
         id: rifa.id,
+        slug: rifa.slug,
         title: rifa.title,
         description: rifa.description,
         price: rifa.price,
