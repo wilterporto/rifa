@@ -71,9 +71,13 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ success: true, message: `Sorteio do ${prize.position}º prêmio reiniciado.` });
       } else {
-        // Reiniciar todos os 4 prêmios
+        // Reiniciar todos os prêmios da rifa selecionada
         const rifa = await prisma.rifa.findFirst({
-          where: rifaId ? { id: rifaId } : { status: 'ATIVA', isDeleted: false },
+          where: {
+            ...(rifaId ? { id: rifaId } : { status: 'ATIVA' }),
+            tenantId: session.tenantId,
+            isDeleted: false,
+          },
         });
         if (!rifa) return NextResponse.json({ error: 'Rifa não encontrada' }, { status: 404 });
 

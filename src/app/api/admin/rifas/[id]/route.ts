@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getSession, verifyTenantStatus } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
 import { AuditAction, UserRole, RifaStatus } from '@/lib/types/enums';
@@ -22,6 +22,11 @@ export async function GET(
       { error: 'O Super-Administrador não possui acesso direto à gestão de rifas de tenants.' },
       { status: 403 }
     );
+  }
+
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   const { id } = params;
@@ -90,6 +95,11 @@ export async function PATCH(
     );
   }
 
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
+  }
+
   const { id } = params;
   const rifa = await prisma.rifa.findUnique({ where: { id } });
   if (!rifa || rifa.isDeleted) {
@@ -106,13 +116,17 @@ export async function PATCH(
 
   try {
     const body = await req.json();
-    const { status, title, description, price, pixKey, pixName, pixCity } = body;
+    const { status, title, description, price, minSalesPercent, pixKey, pixType, pixName, pixCity } = body;
 
     const dataToUpdate: any = {};
     if (title) dataToUpdate.title = title.trim();
-    if (description) dataToUpdate.description = description.trim();
+    if (description !== undefined) dataToUpdate.description = description.trim();
     if (price && !isNaN(parseFloat(price))) dataToUpdate.price = parseFloat(price);
+    if (minSalesPercent !== undefined && !isNaN(parseInt(minSalesPercent, 10))) {
+      dataToUpdate.minSalesPercent = Math.max(0, Math.min(100, parseInt(minSalesPercent, 10)));
+    }
     if (pixKey) dataToUpdate.pixKey = pixKey.trim();
+    if (pixType) dataToUpdate.pixType = pixType.trim();
     if (pixName) dataToUpdate.pixName = pixName.trim();
     if (pixCity) dataToUpdate.pixCity = pixCity.trim();
 
@@ -175,6 +189,11 @@ export async function DELETE(
       { error: 'O Super-Administrador não pode excluir rifas de tenants diretamente.' },
       { status: 403 }
     );
+  }
+
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   const { id } = params;

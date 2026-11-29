@@ -503,11 +503,19 @@ export default function GerenciarRifasPage() {
                           )}
 
                           <Link
-                            href="/admin/bilhetes"
-                            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            title="Gerenciar bilhetes"
+                            href={`/admin/bilhetes?rifaId=${rifa.id}`}
+                            className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            title="Gerenciar bilhetes desta rifa"
                           >
                             <Eye className="w-4 h-4" />
+                          </Link>
+
+                          <Link
+                            href={`/admin/sorteio?rifaId=${rifa.id}`}
+                            className="p-1.5 text-slate-400 hover:text-amber-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            title="Ir para Sala de Sorteio desta rifa"
+                          >
+                            <Trophy className="w-4 h-4" />
                           </Link>
 
                           <button

@@ -38,25 +38,39 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get('search')?.trim() || '';
   const rifaIdParam = searchParams.get('rifaId');
 
+  // 1. Buscar todas as rifas do tenant para o seletor
+  const tenantRifas = await prisma.rifa.findMany({
+    where: { tenantId: session.tenantId, isDeleted: false },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      status: true,
+      totalNumbers: true,
+      ticketType: true,
+      namingTheme: true,
+      price: true,
+      minSalesPercent: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  let selectedRifaId = rifaIdParam;
+  if (!selectedRifaId) {
+    const activeRifa = tenantRifas.find((r) => r.status === 'ATIVA') || tenantRifas[0];
+    selectedRifaId = activeRifa?.id || null;
+  }
+
+  const selectedRifa = tenantRifas.find((r) => r.id === selectedRifaId) || null;
+
   const where: Record<string, unknown> = {
     isDeleted: false,
     rifa: { tenantId: session.tenantId },
   };
 
-  // Se especificado rifaId ou buscar a ativa da organização do admin
-  if (rifaIdParam) {
-    where.rifaId = rifaIdParam;
-  } else {
-    const activeRifa = await prisma.rifa.findFirst({
-      where: {
-        status: 'ATIVA',
-        isDeleted: false,
-        tenantId: session.tenantId,
-      },
-    });
-    if (activeRifa) {
-      where.rifaId = activeRifa.id;
-    }
+  if (selectedRifaId) {
+    where.rifaId = selectedRifaId;
   }
 
   if (status && Object.values(BilheteStatus).includes(status)) {
@@ -113,6 +127,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     items,
+    selectedRifa,
+    rifas: tenantRifas,
     pagination: {
       page,
       pageSize: PAGE_SIZE,

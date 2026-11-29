@@ -766,6 +766,30 @@ async function runTests() {
     const manualMdContent = fs.readFileSync(path.join(__dirname, '../MANUAL_ADMINISTRADOR_TENANT.md'), 'utf-8');
     assert(manualMdContent.length > 2000, 'MANUAL_ADMINISTRADOR_TENANT.md possui conteúdo substancial de orientação');
 
+    // K) Validação da Gestão Multi-Rifa: Navegação, Seletor e Edição de Rifas na Sala de Sorteio e Bilhetes
+    const adminRifasPageSrc = fs.readFileSync(path.join(__dirname, '../src/app/admin/rifas/page.tsx'), 'utf-8');
+    assert(adminRifasPageSrc.includes('/admin/bilhetes?rifaId='), 'Botão "Gerenciar bilhetes" direciona passando o rifaId na URL');
+    assert(adminRifasPageSrc.includes('/admin/sorteio?rifaId='), 'Botão de atalho para Sala de Sorteio direciona passando o rifaId na URL');
+
+    const adminBilhetesPageSrc = fs.readFileSync(path.join(__dirname, '../src/app/admin/bilhetes/page.tsx'), 'utf-8');
+    assert(adminBilhetesPageSrc.includes('useSearchParams'), 'Tela /admin/bilhetes consome useSearchParams para ler rifaId');
+    assert(adminBilhetesPageSrc.includes('currentRifaId') && adminBilhetesPageSrc.includes('selectedRifa'), 'Tela /admin/bilhetes possui estado e controle da rifa selecionada');
+    assert(adminBilhetesPageSrc.includes('Selecionar Rifa:'), 'Tela /admin/bilhetes possui menu seletor de rifas');
+    assert(adminBilhetesPageSrc.includes('selectedRifa.minSalesPercent'), 'Tela /admin/bilhetes exibe banner com dados e meta da rifa selecionada');
+
+    const adminSorteioPageSrc = fs.readFileSync(path.join(__dirname, '../src/app/admin/sorteio/page.tsx'), 'utf-8');
+    assert(adminSorteioPageSrc.includes('useSearchParams'), 'Tela /admin/sorteio consome useSearchParams para ler rifaId');
+    assert(adminSorteioPageSrc.includes('Alternar Rifa em Gerenciamento / Sorteio'), 'Tela /admin/sorteio possui seletor para alternar entre todas as rifas');
+    assert(adminSorteioPageSrc.includes('isEditRifaModalOpen'), 'Tela /admin/sorteio possui modal para editar informações da rifa');
+    assert(adminSorteioPageSrc.includes('handleSaveRifa'), 'Tela /admin/sorteio possui função para salvar alterações da rifa via PATCH');
+    assert(adminSorteioPageSrc.includes('rifaId: rifaInfo?.id'), 'Tela /admin/sorteio passa rifaId ao executar sorteios e reinícios');
+
+    const apiBilhetesRouteSrc = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/bilhetes/route.ts'), 'utf-8');
+    assert(apiBilhetesRouteSrc.includes('selectedRifa') && apiBilhetesRouteSrc.includes('tenantRifas'), 'API /api/admin/bilhetes retorna selectedRifa e tenantRifas');
+
+    const apiPrizesRouteSrc = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/prizes/route.ts'), 'utf-8');
+    assert(apiPrizesRouteSrc.includes('rifaIdParam') && apiPrizesRouteSrc.includes('tenantRifas'), 'API /api/admin/prizes aceita rifaIdParam e retorna tenantRifas');
+
     // Limpeza do tenant e usuário de teste
     await prisma.user.delete({ where: { id: createdTenantResult.adminUser.id } });
     await prisma.tenant.delete({ where: { id: createdTenantResult.tenant.id } });

@@ -37,20 +37,36 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const rifaIdParam = searchParams.get('rifaId');
 
+    // 1. Buscar todas as rifas do tenant para o seletor da Sala de Sorteio
+    const tenantRifas = await prisma.rifa.findMany({
+      where: { tenantId: session.tenantId, isDeleted: false },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        price: true,
+        slug: true,
+        status: true,
+        totalNumbers: true,
+        ticketType: true,
+        namingTheme: true,
+        minSalesPercent: true,
+        totalPrizes: true,
+        pixKey: true,
+        pixType: true,
+        pixName: true,
+        pixCity: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
     let targetRifaId = rifaIdParam;
     if (!targetRifaId) {
-      const activeRifa = await prisma.rifa.findFirst({
-        where: {
-          status: 'ATIVA',
-          isDeleted: false,
-          tenantId: session.tenantId,
-        },
-      });
+      const activeRifa = tenantRifas.find((r) => r.status === 'ATIVA') || tenantRifas[0];
       targetRifaId = activeRifa?.id || null;
     } else {
-      const checkRifa = await prisma.rifa.findFirst({
-        where: { id: targetRifaId, tenantId: session.tenantId, isDeleted: false },
-      });
+      const checkRifa = tenantRifas.find((r) => r.id === targetRifaId);
       if (!checkRifa) {
         return NextResponse.json({ error: 'Rifa não encontrada ou não pertence à sua organização.' }, { status: 403 });
       }
@@ -94,9 +110,16 @@ export async function GET(req: NextRequest) {
         select: {
           id: true,
           title: true,
+          description: true,
+          price: true,
+          slug: true,
           totalNumbers: true,
           minSalesPercent: true,
           status: true,
+          pixKey: true,
+          pixType: true,
+          pixName: true,
+          pixCity: true,
         },
       });
       if (rifa) {
@@ -121,7 +144,11 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ prizes: prizesWithWinners, rifa: rifaData });
+    return NextResponse.json({
+      prizes: prizesWithWinners,
+      rifa: rifaData,
+      rifas: tenantRifas,
+    });
   } catch (error) {
     console.error('Erro ao buscar prêmios:', error);
     return NextResponse.json({ error: 'Erro ao buscar prêmios' }, { status: 500 });

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import {
   Trophy,
@@ -14,12 +15,18 @@ import {
   RotateCcw,
   ShieldCheck,
   Lock,
-  Percent,
   Check,
   Building2,
+  Ticket,
+  ExternalLink,
+  Settings2,
+  DollarSign,
+  ChevronDown,
+  Percent,
 } from 'lucide-react';
 import Link from 'next/link';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
+import { RifaStatus, PixKeyType } from '@/lib/types/enums';
 
 interface Prize {
   id: string;
@@ -38,29 +45,51 @@ interface Prize {
   } | null;
 }
 
+interface RifaSummary {
+  id: string;
+  title: string;
+  status: string;
+  totalNumbers: number;
+  price: number;
+  minSalesPercent: number;
+  slug: string | null;
+}
+
 interface RifaInfo {
   id: string;
   title: string;
+  description: string;
+  price: number;
   totalNumbers: number;
   minSalesPercent: number;
   status: string;
+  slug: string | null;
+  pixKey: string;
+  pixType: string;
+  pixName: string;
+  pixCity: string;
   paidCount: number;
   reservedCount: number;
   salesPercent: number;
   canDraw: boolean;
 }
 
-export default function SorteioAdminPage() {
+function SorteioContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const rifaIdParam = searchParams.get('rifaId');
+
+  const [rifas, setRifas] = useState<RifaSummary[]>([]);
+  const [selectedRifaId, setSelectedRifaId] = useState<string>(rifaIdParam || '');
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [rifaInfo, setRifaInfo] = useState<RifaInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [drawingPosition, setDrawingPosition] = useState<number | null>(null);
   const [drawingAll, setDrawingAll] = useState(false);
   const [drawError, setDrawError] = useState<string | null>(null);
-  const [editingPrize, setEditingPrize] = useState<Prize | null>(null);
   const [isSuperadminRestricted, setIsSuperadminRestricted] = useState(false);
 
-  // Modais de confirmação customizados (substituem confirm e alert do navegador)
+  // Modais de confirmação e alertas
   const [isDrawAllModalOpen, setIsDrawAllModalOpen] = useState(false);
   const [resetModalData, setResetModalData] = useState<{
     isOpen: boolean;
@@ -81,25 +110,55 @@ export default function SorteioAdminPage() {
     type: 'success' | 'error' | 'warning';
   } | null>(null);
 
-  // Campos de edição com asterisco vermelho obrigatório
-  const [editTitle, setEditTitle] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [editValue, setEditValue] = useState('');
-  const [editImage, setEditImage] = useState('');
+  // Modal e estados de edição da Rifa
+  const [isEditRifaModalOpen, setIsEditRifaModalOpen] = useState(false);
+  const [savingRifa, setSavingRifa] = useState(false);
+  const [editRifaTitle, setEditRifaTitle] = useState('');
+  const [editRifaDesc, setEditRifaDesc] = useState('');
+  const [editRifaPrice, setEditRifaPrice] = useState('');
+  const [editRifaMinSalesPercent, setEditRifaMinSalesPercent] = useState(0);
+  const [editRifaStatus, setEditRifaStatus] = useState('ATIVA');
+  const [editRifaPixType, setEditRifaPixType] = useState('ALEATORIA');
+  const [editRifaPixKey, setEditRifaPixKey] = useState('');
+  const [editRifaPixName, setEditRifaPixName] = useState('');
+  const [editRifaPixCity, setEditRifaPixCity] = useState('');
+
+  // Modal e estados de edição de Prêmio
+  const [editingPrize, setEditingPrize] = useState<Prize | null>(null);
+  const [editPrizeTitle, setEditPrizeTitle] = useState('');
+  const [editPrizeDesc, setEditPrizeDesc] = useState('');
+  const [editPrizeValue, setEditPrizeValue] = useState('');
+  const [editPrizeImage, setEditPrizeImage] = useState('');
   const [savingPrize, setSavingPrize] = useState(false);
 
   useEffect(() => {
-    fetchPrizes();
-  }, []);
+    fetchPrizes(selectedRifaId);
+  }, [selectedRifaId]);
 
-  const fetchPrizes = async () => {
+  // Sincroniza parâmetro da URL quando mudar externamente
+  useEffect(() => {
+    if (rifaIdParam && rifaIdParam !== selectedRifaId) {
+      setSelectedRifaId(rifaIdParam);
+    }
+  }, [rifaIdParam]);
+
+  const fetchPrizes = async (targetId?: string) => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/prizes');
+      const url = targetId
+        ? `/api/admin/prizes?rifaId=${encodeURIComponent(targetId)}`
+        : '/api/admin/prizes';
+      const res = await fetch(url);
       const json = await res.json();
       if (res.ok) {
         setPrizes(json.prizes || []);
         setRifaInfo(json.rifa || null);
+        if (json.rifas && Array.isArray(json.rifas)) {
+          setRifas(json.rifas);
+        }
+        if (json.rifa?.id && json.rifa.id !== selectedRifaId) {
+          setSelectedRifaId(json.rifa.id);
+        }
       } else {
         if (res.status === 403 && json.error?.includes('Super-Administrador')) {
           setIsSuperadminRestricted(true);
@@ -110,6 +169,11 @@ export default function SorteioAdminPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSelectRifa = (newRifaId: string) => {
+    setSelectedRifaId(newRifaId);
+    router.push(`/admin/sorteio?rifaId=${encodeURIComponent(newRifaId)}`);
   };
 
   const triggerConfetti = () => {
@@ -147,7 +211,11 @@ export default function SorteioAdminPage() {
       const res = await fetch('/api/admin/sorteio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prizeId: prize.id, mode: 'ONLY_PAID' }),
+        body: JSON.stringify({
+          prizeId: prize.id,
+          rifaId: rifaInfo?.id,
+          mode: 'ONLY_PAID',
+        }),
       });
 
       const data = await res.json();
@@ -166,7 +234,7 @@ export default function SorteioAdminPage() {
       }
 
       triggerConfetti();
-      await fetchPrizes();
+      await fetchPrizes(selectedRifaId);
     } catch (err: any) {
       setDrawError(err.message || 'Erro no sorteio');
       setFeedbackModal({
@@ -186,7 +254,7 @@ export default function SorteioAdminPage() {
     setIsDrawAllModalOpen(true);
   };
 
-  // Executar o sorteio de todos os prêmios após confirmação no modal do sistema
+  // Executar o sorteio de todos os prêmios da rifa selecionada
   const handleConfirmDrawAll = async () => {
     setIsDrawAllModalOpen(false);
 
@@ -197,7 +265,11 @@ export default function SorteioAdminPage() {
       const res = await fetch('/api/admin/sorteio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'DRAW_ALL', mode: 'ONLY_PAID' }),
+        body: JSON.stringify({
+          action: 'DRAW_ALL',
+          rifaId: rifaInfo?.id,
+          mode: 'ONLY_PAID',
+        }),
       });
 
       const data = await res.json();
@@ -217,7 +289,7 @@ export default function SorteioAdminPage() {
 
       triggerConfetti();
       setTimeout(triggerConfetti, 500);
-      await fetchPrizes();
+      await fetchPrizes(selectedRifaId);
     } catch (err: any) {
       setDrawError(err.message || 'Erro no sorteio');
       setFeedbackModal({
@@ -240,7 +312,7 @@ export default function SorteioAdminPage() {
     });
   };
 
-  // Executar reinício após confirmação no modal do sistema
+  // Executar reinício após confirmação
   const handleConfirmReset = async () => {
     if (!resetModalData) return;
     const { prizeId } = resetModalData;
@@ -250,12 +322,16 @@ export default function SorteioAdminPage() {
       const res = await fetch('/api/admin/sorteio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'RESET', prizeId }),
+        body: JSON.stringify({
+          action: 'RESET',
+          prizeId,
+          rifaId: rifaInfo?.id,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao reiniciar sorteio');
-      await fetchPrizes();
+      await fetchPrizes(selectedRifaId);
     } catch (e: any) {
       setFeedbackModal({
         isOpen: true,
@@ -266,14 +342,77 @@ export default function SorteioAdminPage() {
     }
   };
 
-  const handleOpenEdit = (p: Prize) => {
-    setEditingPrize(p);
-    setEditTitle(p.title);
-    setEditDesc(p.description);
-    setEditValue(p.value ? p.value.toString() : '');
-    setEditImage(p.imageUrl || '');
+  // Abrir modal de edição dos dados da Rifa
+  const handleOpenEditRifa = () => {
+    if (!rifaInfo) return;
+    setEditRifaTitle(rifaInfo.title || '');
+    setEditRifaDesc(rifaInfo.description || '');
+    setEditRifaPrice(rifaInfo.price ? rifaInfo.price.toString() : '20.00');
+    setEditRifaMinSalesPercent(rifaInfo.minSalesPercent || 0);
+    setEditRifaStatus(rifaInfo.status || 'ATIVA');
+    setEditRifaPixType(rifaInfo.pixType || 'ALEATORIA');
+    setEditRifaPixKey(rifaInfo.pixKey || '');
+    setEditRifaPixName(rifaInfo.pixName || '');
+    setEditRifaPixCity(rifaInfo.pixCity || '');
+    setIsEditRifaModalOpen(true);
   };
 
+  // Salvar alterações nos dados da Rifa
+  const handleSaveRifa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rifaInfo) return;
+
+    try {
+      setSavingRifa(true);
+      const res = await fetch(`/api/admin/rifas/${rifaInfo.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editRifaTitle,
+          description: editRifaDesc,
+          price: parseFloat(editRifaPrice),
+          minSalesPercent: editRifaMinSalesPercent,
+          status: editRifaStatus,
+          pixType: editRifaPixType,
+          pixKey: editRifaPixKey,
+          pixName: editRifaPixName,
+          pixCity: editRifaPixCity,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar alterações da rifa');
+
+      setIsEditRifaModalOpen(false);
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Rifa Atualizada',
+        message: 'Os dados da rifa foram atualizados com sucesso no sistema!',
+        type: 'success',
+      });
+      await fetchPrizes(rifaInfo.id);
+    } catch (err: any) {
+      setFeedbackModal({
+        isOpen: true,
+        title: 'Erro de Atualização',
+        message: err.message || 'Não foi possível salvar os dados da rifa.',
+        type: 'error',
+      });
+    } finally {
+      setSavingRifa(false);
+    }
+  };
+
+  // Abrir modal de edição do Prêmio
+  const handleOpenEditPrize = (p: Prize) => {
+    setEditingPrize(p);
+    setEditPrizeTitle(p.title);
+    setEditPrizeDesc(p.description);
+    setEditPrizeValue(p.value ? p.value.toString() : '');
+    setEditPrizeImage(p.imageUrl || '');
+  };
+
+  // Salvar Prêmio
   const handleSavePrize = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPrize) return;
@@ -285,16 +424,16 @@ export default function SorteioAdminPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: editingPrize.id,
-          title: editTitle,
-          description: editDesc,
-          value: editValue,
-          imageUrl: editImage,
+          title: editPrizeTitle,
+          description: editPrizeDesc,
+          value: editPrizeValue,
+          imageUrl: editPrizeImage,
         }),
       });
 
       if (!res.ok) throw new Error('Falha ao salvar prêmio');
       setEditingPrize(null);
-      await fetchPrizes();
+      await fetchPrizes(selectedRifaId);
     } catch (e: any) {
       setFeedbackModal({
         isOpen: true,
@@ -337,12 +476,176 @@ export default function SorteioAdminPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header com Ações Globais */}
+    <div className="space-y-6">
+      {/* SELETOR DE RIFAS E AÇÕES RÁPIDAS NO TOPO */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-amber-500" />
+            <span>Alternar Rifa em Gerenciamento / Sorteio:</span>
+          </label>
+          <div className="relative max-w-md">
+            <select
+              value={selectedRifaId}
+              onChange={(e) => handleSelectRifa(e.target.value)}
+              className="w-full appearance-none pl-3 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all cursor-pointer"
+            >
+              {rifas.map((r) => (
+                <option key={r.id} value={r.id}>
+                  [{r.status}] {r.title} ({r.totalNumbers} bilhetes - {formatCurrency(r.price)})
+                </option>
+              ))}
+              {rifas.length === 0 && (
+                <option value="">Nenhuma rifa cadastrada nesta organização</option>
+              )}
+            </select>
+            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
+
+        {rifaInfo && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Botão de Edição dos Dados da Rifa Selecionada */}
+            <button
+              onClick={handleOpenEditRifa}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5"
+              title="Editar dados da rifa (Título, Preço, Meta %, PIX)"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-amber-500" />
+              <span>Editar Dados da Rifa</span>
+            </button>
+
+            {/* Link Direto para Gestão de Bilhetes desta Rifa */}
+            <Link
+              href={`/admin/bilhetes?rifaId=${rifaInfo.id}`}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5"
+              title="Gerenciar bilhetes desta rifa"
+            >
+              <Ticket className="w-3.5 h-3.5 text-blue-500" />
+              <span>Gerenciar Bilhetes</span>
+            </Link>
+
+            {/* Link para Visualizar Página Pública da Rifa */}
+            <Link
+              href={`/r/${rifaInfo.slug || rifaInfo.id}`}
+              target="_blank"
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5"
+              title="Visualizar a página pública da rifa"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Página Pública</span>
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* BANNER DETALHADO DA RIFA SELECIONADA */}
+      {rifaInfo && (
+        <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/30 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                  {rifaInfo.title}
+                </h2>
+                <span
+                  className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
+                    rifaInfo.status === 'ATIVA'
+                      ? 'bg-emerald-500 text-white'
+                      : rifaInfo.status === 'FINALIZADA'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-500 text-white'
+                  }`}
+                >
+                  {rifaInfo.status}
+                </span>
+                {rifaInfo.slug && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    /r/{rifaInfo.slug}
+                  </span>
+                )}
+              </div>
+              {rifaInfo.description && (
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">
+                  {rifaInfo.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="text-right">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 block">
+                  Valor por Bilhete
+                </span>
+                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                  {formatCurrency(rifaInfo.price)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Cards de Métricas e Meta */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 block">
+                Total de Bilhetes
+              </span>
+              <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                {rifaInfo.totalNumbers}
+              </span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 block">
+                Bilhetes Pagos
+              </span>
+              <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
+                {rifaInfo.paidCount} ({rifaInfo.salesPercent}%)
+              </span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 block">
+                Meta de Vendas
+              </span>
+              <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                {rifaInfo.minSalesPercent > 0 ? `${rifaInfo.minSalesPercent}%` : 'Sem Meta'}
+              </span>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center">
+              <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 block">
+                Status do Sorteio
+              </span>
+              <span
+                className={`text-xs font-black inline-flex items-center gap-1 ${
+                  rifaInfo.canDraw
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {rifaInfo.canDraw ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Liberado</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Bloqueado</span>
+                  </>
+                )}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* HEADER DA SALA DE SORTEIO */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <Trophy className="w-7 h-7 text-amber-500" />
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <Trophy className="w-6 h-6 text-amber-500" />
             Sala de Sorteio ({prizes.length} Prêmios Configurados)
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -354,7 +657,7 @@ export default function SorteioAdminPage() {
           {totalDrawnCount < prizes.length && (
             <button
               onClick={handleOpenDrawAllModal}
-              disabled={drawingAll}
+              disabled={drawingAll || prizes.length === 0}
               className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all flex items-center gap-1.5"
             >
               <Dice5 className="w-4 h-4" />
@@ -374,10 +677,10 @@ export default function SorteioAdminPage() {
         </div>
       </div>
 
-      {/* Card de Regra de Percentual Mínimo de Vendas */}
+      {/* CARD DE REGRA DE PERCENTUAL MÍNIMO DE VENDAS */}
       {rifaInfo && rifaInfo.minSalesPercent > 0 && (
         <div
-          className={`p-4 sm:p-6 rounded-2xl border transition-all ${
+          className={`p-4 sm:p-5 rounded-2xl border transition-all ${
             rifaInfo.canDraw
               ? 'bg-emerald-500/10 border-emerald-500/30'
               : 'bg-amber-500/10 border-amber-500/30'
@@ -386,7 +689,7 @@ export default function SorteioAdminPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3">
               <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg shadow-md shrink-0 ${
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-lg shadow-md shrink-0 ${
                   rifaInfo.canDraw
                     ? 'bg-emerald-500 text-white'
                     : 'bg-amber-500 text-slate-950'
@@ -428,7 +731,7 @@ export default function SorteioAdminPage() {
           </div>
 
           {/* Barra de Progresso da Meta */}
-          <div className="mt-4 w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+          <div className="mt-3 w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-500 ${
                 rifaInfo.canDraw ? 'bg-emerald-500' : 'bg-amber-500'
@@ -441,10 +744,10 @@ export default function SorteioAdminPage() {
         </div>
       )}
 
-      {/* Card de Status dos Contemplados */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* STATUS DOS CONTEMPLADOS */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-lg shadow-md shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-base shadow-md shrink-0">
             {totalDrawnCount}/{prizes.length}
           </div>
           <div>
@@ -459,8 +762,8 @@ export default function SorteioAdminPage() {
         </div>
 
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-          <span className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            {totalDrawnCount === prizes.length
+          <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            {totalDrawnCount === prizes.length && prizes.length > 0
               ? '🎉 Todos os prêmios já foram contemplados!'
               : `${prizes.length - totalDrawnCount} prêmio(s) aguardando sorteio`}
           </span>
@@ -474,7 +777,19 @@ export default function SorteioAdminPage() {
         </div>
       )}
 
-      {/* Grid dos Prêmios */}
+      {/* GRID DOS PRÊMIOS DA RIFA */}
+      {prizes.length === 0 && !loading && (
+        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
+          <Trophy className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
+          <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+            Nenhum prêmio configurado para esta rifa
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            Selecione outra rifa no menu superior ou configure os prêmios na tela de criação de rifas.
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {prizes.map((p) => {
           const isWinner = Boolean(p.winnerTicketId && p.winnerTicket);
@@ -519,7 +834,7 @@ export default function SorteioAdminPage() {
                     )}
 
                     <button
-                      onClick={() => handleOpenEdit(p)}
+                      onClick={() => handleOpenEditPrize(p)}
                       className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md text-slate-700 dark:text-slate-200 hover:text-emerald-500 transition-colors shadow-md"
                       title="Editar informações do prêmio"
                     >
@@ -611,7 +926,195 @@ export default function SorteioAdminPage() {
       </div>
 
       {/* ============================================================ */}
-      {/* MODAL 1: CONFIRMAÇÃO DO SORTEIO DE TODOS OS PRÊMIOS (SISTEMA) */}
+      {/* MODAL 1: EDITAR DADOS DA RIFA SELECIONADA                    */}
+      {/* ============================================================ */}
+      {isEditRifaModalOpen && rifaInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Settings2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    Editar Informações da Rifa
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Atualize os dados e regras de negócio desta rifa
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEditRifaModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveRifa} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  Título da Rifa <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editRifaTitle}
+                  onChange={(e) => setEditRifaTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  Descrição da Rifa
+                </label>
+                <textarea
+                  rows={2}
+                  value={editRifaDesc}
+                  onChange={(e) => setEditRifaDesc(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Preço por Bilhete (R$) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.50"
+                    required
+                    value={editRifaPrice}
+                    onChange={(e) => setEditRifaPrice(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Meta de Vendas (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editRifaMinSalesPercent}
+                    onChange={(e) => setEditRifaMinSalesPercent(parseInt(e.target.value, 10) || 0)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                  />
+                  <span className="text-[10px] text-slate-400">0 = sem bloqueio</span>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Status da Rifa <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={editRifaStatus}
+                    onChange={(e) => setEditRifaStatus(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                  >
+                    <option value={RifaStatus.ATIVA}>ATIVA</option>
+                    <option value={RifaStatus.FINALIZADA}>FINALIZADA</option>
+                    <option value={RifaStatus.CANCELADA}>CANCELADA</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Informações de Pagamento PIX */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
+                  Configurações de Pagamento PIX
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 text-[10px]">
+                      Tipo de Chave PIX <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={editRifaPixType}
+                      onChange={(e) => setEditRifaPixType(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                    >
+                      <option value={PixKeyType.CPF}>CPF</option>
+                      <option value={PixKeyType.CNPJ}>CNPJ</option>
+                      <option value={PixKeyType.EMAIL}>E-mail</option>
+                      <option value={PixKeyType.TELEFONE}>Telefone Celular</option>
+                      <option value={PixKeyType.ALEATORIA}>Chave Aleatória</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 text-[10px]">
+                      Chave PIX <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editRifaPixKey}
+                      onChange={(e) => setEditRifaPixKey(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 text-[10px]">
+                      Nome do Titular da Conta
+                    </label>
+                    <input
+                      type="text"
+                      value={editRifaPixName}
+                      onChange={(e) => setEditRifaPixName(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 text-[10px]">
+                      Cidade do Titular
+                    </label>
+                    <input
+                      type="text"
+                      value={editRifaPixCity}
+                      onChange={(e) => setEditRifaPixCity(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditRifaModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRifa}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black flex items-center gap-1.5 shadow-md shadow-amber-500/20"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{savingRifa ? 'Salvando...' : 'Salvar Alterações da Rifa'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL 2: CONFIRMAÇÃO DO SORTEIO DE TODOS OS PRÊMIOS          */}
       {/* ============================================================ */}
       {isDrawAllModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -640,7 +1143,7 @@ export default function SorteioAdminPage() {
 
             <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
               <p>
-                Deseja realizar o sorteio de <strong>TODOS OS {prizes.length} PRÊMIOS</strong> em sequência, contemplando <strong>{prizes.length} nomes/números distintos</strong>?
+                Deseja realizar o sorteio de <strong>TODOS OS {prizes.length} PRÊMIOS</strong> da rifa <strong>&quot;{rifaInfo?.title}&quot;</strong>, contemplando <strong>{prizes.length} nomes/números distintos</strong>?
               </p>
 
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
@@ -693,7 +1196,7 @@ export default function SorteioAdminPage() {
       )}
 
       {/* ============================================================ */}
-      {/* MODAL 2: BLOQUEIO POR META MÍNIMA DE VENDAS NÃO ATINGIDA     */}
+      {/* MODAL 3: BLOQUEIO POR META MÍNIMA DE VENDAS NÃO ATINGIDA     */}
       {/* ============================================================ */}
       {salesBlockedModal?.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -741,7 +1244,7 @@ export default function SorteioAdminPage() {
               </div>
 
               <p className="text-slate-500 dark:text-slate-400">
-                Aguarde o recebimento e aprovação de novos bilhetes ou edite a rifa caso deseje flexibilizar o percentual mínimo.
+                Aguarde o recebimento e aprovação de novos bilhetes ou edite as informações da rifa no botão superior caso deseje ajustar a meta mínima.
               </p>
             </div>
 
@@ -759,7 +1262,7 @@ export default function SorteioAdminPage() {
       )}
 
       {/* ============================================================ */}
-      {/* MODAL 3: CONFIRMAÇÃO DE REINÍCIO DE SORTEIOS                 */}
+      {/* MODAL 4: CONFIRMAÇÃO DE REINÍCIO DE SORTEIOS                 */}
       {/* ============================================================ */}
       {resetModalData?.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -783,7 +1286,7 @@ export default function SorteioAdminPage() {
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               {resetModalData.prizePosition
                 ? `Tem certeza que deseja reiniciar o sorteio do ${resetModalData.prizePosition}º prêmio? O bilhete contemplado será desvinculado e o prêmio ficará disponível para novo sorteio.`
-                : 'Tem certeza que deseja REINICIAR O SORTEIO DE TODOS OS PRÊMIOS? Todos os contemplados atuais serão desvinculados da rifa.'}
+                : 'Tem certeza que deseja REINICIAR O SORTEIO DE TODOS OS PRÊMIOS desta rifa? Todos os contemplados atuais serão desvinculados.'}
             </p>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -808,7 +1311,7 @@ export default function SorteioAdminPage() {
       )}
 
       {/* ============================================================ */}
-      {/* MODAL 4: FEEDBACK / MENSAGENS GERAIS DO SISTEMA              */}
+      {/* MODAL 5: FEEDBACK / MENSAGENS DO SISTEMA                     */}
       {/* ============================================================ */}
       {feedbackModal?.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -854,7 +1357,7 @@ export default function SorteioAdminPage() {
       )}
 
       {/* ============================================================ */}
-      {/* MODAL 5: EDIÇÃO DO PRÊMIO                                    */}
+      {/* MODAL 6: EDIÇÃO DO PRÊMIO                                    */}
       {/* ============================================================ */}
       {editingPrize && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -879,9 +1382,9 @@ export default function SorteioAdminPage() {
                 <input
                   type="text"
                   required
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  value={editPrizeTitle}
+                  onChange={(e) => setEditPrizeTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
                 />
               </div>
 
@@ -892,9 +1395,9 @@ export default function SorteioAdminPage() {
                 <textarea
                   rows={3}
                   required
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  value={editPrizeDesc}
+                  onChange={(e) => setEditPrizeDesc(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
                 />
               </div>
 
@@ -905,9 +1408,9 @@ export default function SorteioAdminPage() {
                 <input
                   type="number"
                   step="0.01"
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  value={editPrizeValue}
+                  onChange={(e) => setEditPrizeValue(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
                 />
               </div>
 
@@ -917,10 +1420,10 @@ export default function SorteioAdminPage() {
                 </label>
                 <input
                   type="url"
-                  value={editImage}
-                  onChange={(e) => setEditImage(e.target.value)}
+                  value={editPrizeImage}
+                  onChange={(e) => setEditPrizeImage(e.target.value)}
                   placeholder="https://..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
                 />
               </div>
 
@@ -946,5 +1449,20 @@ export default function SorteioAdminPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SorteioAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center text-slate-500 dark:text-slate-400">
+          <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm font-bold">Carregando Sala de Sorteio...</p>
+        </div>
+      }
+    >
+      <SorteioContent />
+    </Suspense>
   );
 }
