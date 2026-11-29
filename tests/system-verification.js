@@ -416,10 +416,10 @@ async function runTests() {
     assert(expectedSalesPercent + expectedRemainingPercent === 100, 'Soma de percentual vendido e percentual faltante totaliza 100%');
 
     // Validação de existência dos componentes nas páginas
-    const tenantPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/tenants/page.tsx'), 'utf-8');
-    assert(tenantPageContent.includes('Bilhetes Vendidos'), 'Tela de gestão do tenant exibe coluna/bloco de Bilhetes Vendidos');
-    assert(tenantPageContent.includes('% Vendas'), 'Tela de gestão do tenant exibe coluna/bloco de % Vendas');
-    assert(tenantPageContent.includes('% Faltante'), 'Tela de gestão do tenant exibe coluna/bloco de % Faltante');
+    const tenantRifasPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/rifas/page.tsx'), 'utf-8');
+    assert(tenantRifasPageContent.includes('vendidos'), 'Tela de gestão de rifas do tenant exibe bilhetes vendidos');
+    assert(tenantRifasPageContent.includes('vendas'), 'Tela de gestão de rifas do tenant exibe % vendas');
+    assert(tenantRifasPageContent.includes('faltante'), 'Tela de gestão de rifas do tenant exibe % faltante');
 
     const rifaPublicPageContent = fs.readFileSync(path.join(__dirname, '../src/app/page.tsx'), 'utf-8');
     assert(rifaPublicPageContent.includes('Bilhetes Vendidos'), 'Tela da rifa exibe métrica de Bilhetes Vendidos');
@@ -583,6 +583,15 @@ async function runTests() {
     const testAdminCpf = '52998224725';
     const testAdminHashedPass = await bcrypt.hash('SenhaForte@123', 10);
 
+    // Limpeza preventiva de teste anterior interrompido
+    const existingTestUser = await prisma.user.findFirst({ where: { cpf: testAdminCpf } });
+    if (existingTestUser) {
+      if (existingTestUser.tenantId) {
+        await prisma.tenant.delete({ where: { id: existingTestUser.tenantId } }).catch(() => {});
+      }
+      await prisma.user.delete({ where: { id: existingTestUser.id } }).catch(() => {});
+    }
+
     const createdTenantResult = await prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({
         data: {
@@ -660,6 +669,80 @@ async function runTests() {
 
     const guiaVercelNeonExists = fs.existsSync(path.join(__dirname, '../GUIA_VERCEL_NEON.md'));
     assert(!guiaVercelNeonExists, 'Arquivo GUIA_VERCEL_NEON.md foi removido com sucesso');
+
+    // H) Validação da Tela Organizações & Multitenancy Exclusiva para Gestão (Sem Métricas de Vendas/Rifas)
+    assert(!tenantsPageContent.includes('totalBilhetesVendidos') && !tenantsPageContent.includes('totalBilhetesGerais'), 'Tela de tenants não calcula totais consolidados de bilhetes de rifas');
+    assert(!tenantsPageContent.includes('percentualVendasGeral') && !tenantsPageContent.includes('percentualFaltanteGeral'), 'Tela de tenants não calcula percentual de vendas de rifas');
+    assert(!tenantsPageContent.includes('<th className="px-5 py-3.5">Bilhetes Vendidos</th>'), 'Tabela de tenants não possui coluna de Bilhetes Vendidos');
+    assert(!tenantsPageContent.includes('<th className="px-5 py-3.5 text-center">% Vendas</th>'), 'Tabela de tenants não possui coluna de % Vendas');
+    assert(!tenantsPageContent.includes('<th className="px-5 py-3.5 text-center">% Faltante</th>'), 'Tabela de tenants não possui coluna de % Faltante');
+    assert(!tenantsPageContent.includes('<th className="px-5 py-3.5 text-center">Rifas</th>'), 'Tabela de tenants não possui coluna de Rifas');
+    assert(tenantsPageContent.includes('Total de Organizações'), 'Tela de tenants exibe card de governança: Total de Organizações');
+    assert(tenantsPageContent.includes('Organizações Ativas'), 'Tela de tenants exibe card de governança: Organizações Ativas');
+    assert(tenantsPageContent.includes('Suspensas ou Inativas'), 'Tela de tenants exibe card de governança: Suspensas ou Inativas');
+    assert(tenantsPageContent.includes('Editar Organização & Administrador'), 'Tela de tenants inclui modal de edição da organização e administrador');
+    assert(tenantsPageContent.includes('Status da Organização <span className="text-red-500">*</span>'), 'Modal de edição possui campo obrigatório Status da Organização com asterisco vermelho');
+
+    // I) Teste de Suspensão, Bloqueio de Acesso e Reativação de Tenant
+    const authContent = fs.readFileSync(path.join(__dirname, '../src/lib/auth.ts'), 'utf-8');
+    assert(authContent.includes('export async function verifyTenantStatus'), 'Função verifyTenantStatus exportada em src/lib/auth.ts');
+    assert(authContent.includes("tenant.status === 'SUSPENSO'"), 'verifyTenantStatus bloqueia organizações suspensas');
+    assert(authContent.includes("tenant.status === 'INATIVO'"), 'verifyTenantStatus bloqueia organizações inativas');
+
+    const loginRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/auth/login/route.ts'), 'utf-8');
+    assert(loginRouteContent.includes("user.tenant.status === 'SUSPENSO'") && loginRouteContent.includes('403'), 'API de login bloqueia administrador de organização suspensa com status 403');
+    assert(loginRouteContent.includes("user.tenant.status === 'INATIVO'") && loginRouteContent.includes('403'), 'API de login bloqueia administrador de organização inativa com status 403');
+
+    const rifaPublicRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/rifa/public/route.ts'), 'utf-8');
+    assert(rifaPublicRouteContent.includes("rifa.tenant.status === 'SUSPENSO'") && rifaPublicRouteContent.includes('403'), 'Página pública de rifas bloqueia visualização de rifas de organização suspensa');
+
+    const reservarTenantRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/rifa/reservar/route.ts'), 'utf-8');
+    assert(reservarTenantRouteContent.includes("tenantOwner.status === 'SUSPENSO'") && reservarTenantRouteContent.includes('403'), 'API de reservas bloqueia compras em rifas de organização suspensa');
+
+    const tenantDetailRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/superadmin/tenants/[id]/route.ts'), 'utf-8');
+    assert(tenantDetailRouteContent.includes('export async function PUT'), 'API /api/superadmin/tenants/[id] possui método PUT para edição completa');
+    assert(tenantDetailRouteContent.includes('export async function PATCH'), 'API /api/superadmin/tenants/[id] possui método PATCH para suspender/inativar/reativar');
+    assert(tenantDetailRouteContent.includes('export async function DELETE'), 'API /api/superadmin/tenants/[id] possui método DELETE para exclusão lógica');
+
+    // 1. Simulação e Teste de Estado com Tenant no Banco
+    // A) Tenant Ativo
+    let currentTenantDb = await prisma.tenant.findUnique({ where: { id: createdTenantResult.tenant.id } });
+    assert(currentTenantDb.status === 'ATIVO', 'Tenant recém-criado possui status ATIVO por padrão');
+
+    // B) Suspender o tenant
+    await prisma.tenant.update({
+      where: { id: createdTenantResult.tenant.id },
+      data: { status: 'SUSPENSO' },
+    });
+    currentTenantDb = await prisma.tenant.findUnique({ where: { id: createdTenantResult.tenant.id } });
+    assert(currentTenantDb.status === 'SUSPENSO', 'Status do tenant alterado para SUSPENSO com sucesso');
+
+    // C) Inativar o tenant
+    await prisma.tenant.update({
+      where: { id: createdTenantResult.tenant.id },
+      data: { status: 'INATIVO' },
+    });
+    currentTenantDb = await prisma.tenant.findUnique({ where: { id: createdTenantResult.tenant.id } });
+    assert(currentTenantDb.status === 'INATIVO', 'Status do tenant alterado para INATIVO com sucesso');
+
+    // D) Reativar o tenant
+    await prisma.tenant.update({
+      where: { id: createdTenantResult.tenant.id },
+      data: { status: 'ATIVO' },
+    });
+    currentTenantDb = await prisma.tenant.findUnique({ where: { id: createdTenantResult.tenant.id } });
+    assert(currentTenantDb.status === 'ATIVO', 'Status do tenant reativado para ATIVO com sucesso');
+
+    // 2. Verificação de Bloqueio de Exclusão em caso de dependências
+    const depCheckFileContent = fs.readFileSync(path.join(__dirname, '../src/lib/dependency-check.ts'), 'utf-8');
+    assert(depCheckFileContent.includes("case 'Tenant':"), 'canDeleteEntity verifica dependências de Tenant');
+    assert(depCheckFileContent.includes('activeUsers > 0') && depCheckFileContent.includes('activeRifas > 0'), 'canDeleteEntity bloqueia exclusão com usuários ou rifas ativas');
+
+    // Tenant possui o usuário admin vinculado -> dependência ativa
+    const activeUsersCount = await prisma.user.count({
+      where: { tenantId: createdTenantResult.tenant.id, isDeleted: false },
+    });
+    assert(activeUsersCount > 0, 'Tenant possui dependência ativa de usuário administrador vinculado');
 
     // Limpeza do tenant e usuário de teste
     await prisma.user.delete({ where: { id: createdTenantResult.adminUser.id } });

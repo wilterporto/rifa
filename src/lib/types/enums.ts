@@ -4,6 +4,18 @@ export enum UserRole {
   PARTICIPANTE = 'PARTICIPANTE',
 }
 
+export enum TenantStatus {
+  ATIVO = 'ATIVO',
+  SUSPENSO = 'SUSPENSO',
+  INATIVO = 'INATIVO',
+}
+
+export const TENANT_STATUS_LABELS: Record<TenantStatus, string> = {
+  [TenantStatus.ATIVO]: 'Ativo',
+  [TenantStatus.SUSPENSO]: 'Suspenso',
+  [TenantStatus.INATIVO]: 'Inativo',
+};
+
 export enum RifaStatus {
   ATIVA = 'ATIVA',
   FINALIZADA = 'FINALIZADA',
@@ -38,6 +50,9 @@ export enum AuditAction {
   SORTEIO_PREMIO = 'SORTEIO_PREMIO',
   IMPORTACAO_EXCEL = 'IMPORTACAO_EXCEL',
   ALTERACAO_PERFIL = 'ALTERACAO_PERFIL',
+  SUSPENSAO_TENANT = 'SUSPENSAO_TENANT',
+  INATIVACAO_TENANT = 'INATIVACAO_TENANT',
+  REATIVACAO_TENANT = 'REATIVACAO_TENANT',
 }
 
 export enum ThemeMode {

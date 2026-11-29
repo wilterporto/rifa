@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getSession, verifyTenantStatus } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { BilheteStatus, UserRole } from '@/lib/types/enums';
 
@@ -24,6 +24,12 @@ export async function GET(req: NextRequest) {
       { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
       { status: 403 }
     );
+  }
+
+  // Se o tenant estiver suspenso ou inativo, bloqueia o acesso
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);

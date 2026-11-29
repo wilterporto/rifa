@@ -117,6 +117,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Se o tenant da rifa estiver suspenso ou inativo, bloqueia a reserva de bilhetes
+    const tenantOwner = bilhetes[0]?.rifa?.tenant;
+    if (tenantOwner) {
+      if (tenantOwner.isDeleted || tenantOwner.status === 'INATIVO') {
+        return NextResponse.json(
+          { error: 'Não é possível realizar reservas: as atividades desta organização estão inativas.' },
+          { status: 403 }
+        );
+      }
+      if (tenantOwner.status === 'SUSPENSO') {
+        return NextResponse.json(
+          { error: 'Não é possível realizar reservas: as rifas desta organização estão temporariamente suspensas pela administração.' },
+          { status: 403 }
+        );
+      }
+    }
+
     // 4. Verificar se TODOS estão DISPONÍVEIS
     const unavailable = bilhetes.filter((b) => b.status !== BilheteStatus.DISPONIVEL);
     if (unavailable.length > 0) {

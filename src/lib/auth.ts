@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { NextRequest } from 'next/server';
 import { UserRole } from '@/lib/types/enums';
+import { prisma } from '@/lib/prisma';
 
 const JWT_SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET || 'rifa-brasil-super-secret-key-2026-prod-jwt-safe'
@@ -55,4 +56,22 @@ export function getSessionFromRequest(req: NextRequest): Promise<UserSession | n
   const token = req.cookies.get(COOKIE_NAME)?.value;
   if (!token) return Promise.resolve(null);
   return verifyToken(token);
+}
+
+export async function verifyTenantStatus(tenantId: string | null): Promise<{ allowed: boolean; error?: string }> {
+  if (!tenantId) return { allowed: true };
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { id: true, name: true, status: true, isDeleted: true },
+  });
+  if (!tenant || tenant.isDeleted) {
+    return { allowed: false, error: 'Organização não encontrada ou inativa no sistema.' };
+  }
+  if (tenant.status === 'SUSPENSO') {
+    return { allowed: false, error: 'O cadastro desta organização está temporariamente suspenso pela administração.' };
+  }
+  if (tenant.status === 'INATIVO') {
+    return { allowed: false, error: 'O cadastro desta organização encontra-se inativo no sistema.' };
+  }
+  return { allowed: true };
 }

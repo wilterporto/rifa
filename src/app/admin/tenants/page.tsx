@@ -6,23 +6,24 @@ import {
   Plus,
   Trash2,
   Users,
-  Ticket,
   ChevronLeft,
   ChevronRight,
   X,
   AlertCircle,
   CheckCircle2,
-  TrendingUp,
-  Percent,
-  Clock,
-  Sparkles,
   UserCheck,
   Mail,
   ShieldCheck,
-  Key,
+  Edit2,
+  PowerOff,
+  PlayCircle,
+  PauseCircle,
+  AlertTriangle,
+  Lock,
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 import { formatCpf, cleanCpf } from '@/lib/cpf';
+import { TenantStatus, TENANT_STATUS_LABELS } from '@/lib/types/enums';
 
 interface TenantAdminUser {
   id: string;
@@ -37,25 +38,37 @@ interface Tenant {
   id: string;
   name: string;
   slug: string;
+  status: 'ATIVO' | 'SUSPENSO' | 'INATIVO';
   createdAt: string;
+  updatedAt: string;
   admin?: TenantAdminUser | null;
-  _count: {
-    users: number;
-    rifas: number;
-  };
-  stats?: {
-    totalTickets: number;
-    soldTickets: number;
-    reservedTickets: number;
-    availableTickets: number;
-    salesPercent: number;
-    remainingPercent: number;
-    remainingTickets: number;
-  };
+  usersCount?: number;
+}
+
+interface SummaryStats {
+  totalTenants: number;
+  activeTenants: number;
+  suspendedTenants: number;
+  inactiveTenants: number;
+}
+
+interface ConfirmDialogState {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  variant: 'danger' | 'warning' | 'success';
+  onConfirm: () => Promise<void>;
 }
 
 export default function TenantsAdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [summary, setSummary] = useState<SummaryStats>({
+    totalTenants: 0,
+    activeTenants: 0,
+    suspendedTenants: 0,
+    inactiveTenants: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -70,6 +83,23 @@ export default function TenantsAdminPage() {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [creating, setCreating] = useState(false);
+
+  // Modal de Edição de Tenant e Administrador
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editSlug, setEditSlug] = useState('');
+  const [editStatus, setEditStatus] = useState<TenantStatus>(TenantStatus.ATIVO);
+  const [editAdminName, setEditAdminName] = useState('');
+  const [editAdminCpf, setEditAdminCpf] = useState('');
+  const [editAdminEmail, setEditAdminEmail] = useState('');
+  const [editAdminPassword, setEditAdminPassword] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Modal de Confirmação Customizado (substitui confirm() do navegador)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -82,25 +112,36 @@ export default function TenantsAdminPage() {
       setLoading(true);
       const res = await fetch(`/api/superadmin/tenants?page=${page}`);
       if (!res.ok) {
-        if (res.status === 403) alert('Acesso restrito exclusivamente ao Superadmin.');
+        if (res.status === 403) {
+          setError('Acesso restrito exclusivamente ao Superadmin.');
+        }
         return;
       }
       const json = await res.json();
       setTenants(json.tenants || []);
+      if (json.summary) {
+        setSummary(json.summary);
+      }
       setTotalPages(json.pagination?.totalPages || 1);
       setTotalItems(json.pagination?.totalItems || 0);
     } catch (e) {
       console.error(e);
+      setError('Erro ao carregar lista de organizações.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const raw = e.target.value;
     const clean = cleanCpf(raw);
     if (clean.length <= 11) {
-      setAdminCpf(formatCpf(clean));
+      const formatted = formatCpf(clean);
+      if (isEdit) {
+        setEditAdminCpf(formatted);
+      } else {
+        setAdminCpf(formatted);
+      }
     }
   };
 
@@ -148,32 +189,176 @@ export default function TenantsAdminPage() {
     }
   };
 
-  const handleDeleteTenant = async (id: string, tenantName: string) => {
-    if (!confirm(`Deseja realizar a exclusão lógica do tenant "${tenantName}"? Esta ação só será permitida se não houver dependências.`)) return;
+  const openEditModal = (t: Tenant) => {
+    setError(null);
+    setEditingTenantId(t.id);
+    setEditName(t.name);
+    setEditSlug(t.slug);
+    setEditStatus((t.status as TenantStatus) || TenantStatus.ATIVO);
+    setEditAdminName(t.admin?.name || '');
+    setEditAdminCpf(t.admin?.cpf ? formatCpf(t.admin.cpf) : '');
+    setEditAdminEmail(t.admin?.email || '');
+    setEditAdminPassword('');
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTenantId) return;
 
     try {
-      const res = await fetch(`/api/superadmin/tenants/${id}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'Não é possível excluir o tenant.');
-        return;
-      }
+      setSavingEdit(true);
+      setError(null);
 
-      setFeedbackMessage({ type: 'success', text: data.message });
+      const res = await fetch(`/api/superadmin/tenants/${editingTenantId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName,
+          slug: editSlug,
+          status: editStatus,
+          adminName: editAdminName,
+          adminCpf: editAdminCpf,
+          adminEmail: editAdminEmail,
+          adminPassword: editAdminPassword || undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar organização e administrador');
+
+      setFeedbackMessage({
+        type: 'success',
+        text: `Organização "${editName}" atualizada com sucesso!`,
+      });
+      setIsEditModalOpen(false);
+      setEditingTenantId(null);
+
       await fetchTenants();
-    } catch (e) {
-      alert('Erro ao excluir tenant');
+    } catch (err: any) {
+      setError(err.message || 'Erro ao atualizar organização e administrador');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
-  const totalBilhetesVendidos = tenants.reduce((acc, t) => acc + (t.stats?.soldTickets || 0), 0);
-  const totalBilhetesGerais = tenants.reduce((acc, t) => acc + (t.stats?.totalTickets || 0), 0);
-  const percentualVendasGeral = totalBilhetesGerais > 0
-    ? Number(((totalBilhetesVendidos / totalBilhetesGerais) * 100).toFixed(1))
-    : 0;
-  const percentualFaltanteGeral = Number(Math.max(0, 100 - percentualVendasGeral).toFixed(1));
+  const handleQuickStatusChange = (t: Tenant, nextStatus: TenantStatus) => {
+    const isSuspension = nextStatus === TenantStatus.SUSPENSO;
+    const isDeactivation = nextStatus === TenantStatus.INATIVO;
+    const isReactivation = nextStatus === TenantStatus.ATIVO;
+
+    let title = 'Alterar Status da Organização';
+    let message = `Deseja alterar o status da organização "${t.name}" para ${TENANT_STATUS_LABELS[nextStatus]}?`;
+    let confirmLabel = 'Confirmar Alteração';
+    let variant: 'danger' | 'warning' | 'success' = 'warning';
+
+    if (isSuspension) {
+      title = 'Suspender Organização';
+      message = `Atenção: Ao suspender a organização "${t.name}", o acesso do administrador será imediatamente bloqueado e a visualização e reservas de suas rifas ficarão temporariamente suspensas.`;
+      confirmLabel = 'Sim, Suspender Organização';
+      variant = 'warning';
+    } else if (isDeactivation) {
+      title = 'Inativar Organização';
+      message = `Atenção: Ao inativar a organização "${t.name}", todo o acesso administrativo e participação em suas rifas será bloqueado.`;
+      confirmLabel = 'Sim, Inativar Organização';
+      variant = 'danger';
+    } else if (isReactivation) {
+      title = 'Reativar Organização';
+      message = `Deseja reativar a organização "${t.name}"? O acesso do administrador e a disponibilidade de suas rifas serão restabelecidos.`;
+      confirmLabel = 'Sim, Reativar Organização';
+      variant = 'success';
+    }
+
+    setConfirmDialog({
+      isOpen: true,
+      title,
+      message,
+      confirmLabel,
+      variant,
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          const res = await fetch(`/api/superadmin/tenants/${t.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: nextStatus }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Erro ao alterar status da organização');
+
+          setFeedbackMessage({ type: 'success', text: data.message });
+          setConfirmDialog(null);
+          await fetchTenants();
+        } catch (err: any) {
+          setFeedbackMessage({ type: 'error', text: err.message || 'Falha na operação' });
+          setConfirmDialog(null);
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
+  const handleDeleteTenant = (t: Tenant) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Exclusão Lógica de Organização',
+      message: `Deseja realizar a exclusão lógica da organização "${t.name}"? Conforme a regra do sistema, a exclusão só será permitida caso ela não possua dependência de dados (como usuários ou rifas ativas vinculadas). Caso possua dependências, utilize a opção de suspender ou inativar o cadastro.`,
+      confirmLabel: 'Confirmar Exclusão',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          const res = await fetch(`/api/superadmin/tenants/${t.id}`, {
+            method: 'DELETE',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Não é possível excluir a organização.');
+
+          setFeedbackMessage({ type: 'success', text: data.message });
+          setConfirmDialog(null);
+          await fetchTenants();
+        } catch (err: any) {
+          setFeedbackMessage({ type: 'error', text: err.message || 'Falha ao excluir organização' });
+          setConfirmDialog(null);
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case TenantStatus.ATIVO:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Ativo
+          </span>
+        );
+      case TenantStatus.SUSPENSO:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+            <PauseCircle className="w-3.5 h-3.5 text-amber-500" />
+            Suspenso
+          </span>
+        );
+      case TenantStatus.INATIVO:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+            <PowerOff className="w-3.5 h-3.5 text-rose-500" />
+            Inativo
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">
+            {status}
+          </span>
+        );
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -185,7 +370,7 @@ export default function TenantsAdminPage() {
             Organizações & Multitenancy
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Tela exclusiva para o Superadmin. Gerencie as organizações, seus administradores exclusivos e acompanhe as métricas consolidadas.
+            Gestão exclusiva de organizações da plataforma RifaCloud. Cadastre, edite, suspenda/inative instituições e controle seus administradores.
           </p>
         </div>
 
@@ -201,59 +386,56 @@ export default function TenantsAdminPage() {
         </button>
       </div>
 
-      {/* Cards de Métricas de Vendas e Faltante Multitenant */}
+      {/* Cards de Governança Exclusivos de Organizações (Sem métricas de bilhetes ou rifas) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Bilhetes Vendidos
+              Total de Organizações
             </span>
             <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">
-              {totalBilhetesVendidos}{' '}
-              <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
-                / {totalBilhetesGerais} total
-              </span>
-            </div>
-            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5 block">
-              {totalBilhetesGerais - totalBilhetesVendidos} bilhetes disponíveis
-            </span>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <Ticket className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Percentual de Vendas
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-              {percentualVendasGeral}%
+              {summary.totalTenants}
             </div>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 block">
-              Taxa de conversão consolidada
-            </span>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <TrendingUp className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Percentual Faltante
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-500 mt-1">
-              {percentualFaltanteGeral}%
-            </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 block">
-              Restante para meta de 100%
+              Instituições cadastradas no sistema
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-            <Clock className="w-6 h-6" />
+            <Building2 className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Organizações Ativas
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+              {summary.activeTenants}
+            </div>
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5 block">
+              Com acesso regular habilitado
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Suspensas ou Inativas
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-rose-500 mt-1">
+              {summary.suspendedTenants + summary.inactiveTenants}
+            </div>
+            <span className="text-xs text-rose-500 dark:text-rose-400 font-medium mt-0.5 block">
+              {summary.suspendedTenants} suspensa(s) • {summary.inactiveTenants} inativa(s)
+            </span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center">
+            <PowerOff className="w-6 h-6" />
           </div>
         </div>
       </div>
@@ -273,34 +455,32 @@ export default function TenantsAdminPage() {
         </div>
       )}
 
-      {/* Tabela de Tenants (Limitada a 30 por página conforme diretrizes) */}
+      {/* Tabela de Organizações (Limitada a 30 por página conforme diretrizes) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <tr>
-                <th className="px-5 py-3.5">Organização (Tenant)</th>
-                <th className="px-5 py-3.5">Slug</th>
+                <th className="px-5 py-3.5">Organização</th>
+                <th className="px-5 py-3.5">Identificador (Slug)</th>
+                <th className="px-5 py-3.5 text-center">Status</th>
                 <th className="px-5 py-3.5">Administrador Vinculado</th>
-                <th className="px-5 py-3.5 text-center">Rifas</th>
-                <th className="px-5 py-3.5">Bilhetes Vendidos</th>
-                <th className="px-5 py-3.5 text-center">% Vendas</th>
-                <th className="px-5 py-3.5 text-center">% Faltante</th>
-                <th className="px-5 py-3.5">Criado em</th>
-                <th className="px-5 py-3.5 text-right">Ação</th>
+                <th className="px-5 py-3.5 text-center">Usuários</th>
+                <th className="px-5 py-3.5">Cadastrado em</th>
+                <th className="px-5 py-3.5 text-right">Ações de Gestão</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
-                    <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                    <div className="w-8 h-8 border-3 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                     Carregando organizações...
                   </td>
                 </tr>
               ) : tenants.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
                     Nenhuma organização cadastrada.
                   </td>
                 </tr>
@@ -308,10 +488,16 @@ export default function TenantsAdminPage() {
                 tenants.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white">
-                      {t.name}
+                      <div className="flex items-center gap-2">
+                        <Building2 className="w-4 h-4 text-amber-500 shrink-0" />
+                        <span>{t.name}</span>
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">
                       {t.slug}
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      {getStatusBadge(t.status)}
                     </td>
                     <td className="px-5 py-3.5 text-xs">
                       {t.admin ? (
@@ -335,57 +521,53 @@ export default function TenantsAdminPage() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-center text-slate-700 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <Ticket className="w-3.5 h-3.5 text-slate-400" />
-                        {t._count.rifas}
+                      <span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                        <Users className="w-3.5 h-3.5 text-slate-400" />
+                        {t.usersCount ?? 1}
                       </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {t.stats?.soldTickets || 0}{' '}
-                        <span className="text-slate-400 font-normal">
-                          / {t.stats?.totalTickets || 0}
-                        </span>
-                      </div>
-                      {Boolean(t.stats?.reservedTickets) && (
-                        <span className="text-[10px] text-amber-500 font-medium">
-                          +{t.stats?.reservedTickets} aguardando
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-center">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        {t.stats?.salesPercent || 0}%
-                      </span>
-                      <div className="w-16 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mx-auto mt-1">
-                        <div
-                          className="bg-emerald-500 h-full"
-                          style={{ width: `${Math.min(100, t.stats?.salesPercent || 0)}%` }}
-                        ></div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 text-center">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                        {t.stats?.remainingPercent ?? 100}%
-                      </span>
-                      <div className="w-16 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mx-auto mt-1">
-                        <div
-                          className="bg-amber-400 h-full"
-                          style={{ width: `${Math.min(100, t.stats?.remainingPercent ?? 100)}%` }}
-                        ></div>
-                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-500 dark:text-slate-400">
                       {formatDateTime(t.createdAt)}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      <button
-                        onClick={() => handleDeleteTenant(t.id, t.name)}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                        title="Excluir tenant (aplica exclusão lógica se sem dependências)"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        {/* Botão de Edição */}
+                        <button
+                          onClick={() => openEditModal(t)}
+                          className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                          title="Editar organização e administrador"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+
+                        {/* Botão de Suspensão / Reativação */}
+                        {t.status === TenantStatus.ATIVO ? (
+                          <button
+                            onClick={() => handleQuickStatusChange(t, TenantStatus.SUSPENSO)}
+                            className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors"
+                            title="Suspender organização (bloqueia administrador e rifas)"
+                          >
+                            <PauseCircle className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleQuickStatusChange(t, TenantStatus.ATIVO)}
+                            className="p-1.5 text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors"
+                            title="Reativar organização"
+                          >
+                            <PlayCircle className="w-4 h-4" />
+                          </button>
+                        )}
+
+                        {/* Botão de Exclusão Lógica */}
+                        <button
+                          onClick={() => handleDeleteTenant(t)}
+                          className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Excluir organização (aplica exclusão lógica se sem dependências)"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -429,7 +611,7 @@ export default function TenantsAdminPage() {
                   Nova Organização & Administrador
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Cadastre o tenant e seu respectivo administrador exclusivo.
+                  Cadastre a instituição e vincule o administrador obrigatório.
                 </p>
               </div>
               <button
@@ -523,7 +705,7 @@ export default function TenantsAdminPage() {
                       required
                       placeholder="000.000.000-00"
                       value={adminCpf}
-                      onChange={handleCpfChange}
+                      onChange={(e) => handleCpfChange(e, false)}
                       maxLength={14}
                       className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
                     />
@@ -580,6 +762,231 @@ export default function TenantsAdminPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edição de Organização & Administrador */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-4 my-8">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Edit2 className="w-5 h-5 text-amber-500" />
+                  Editar Organização & Administrador
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Atualize os dados da instituição, altere seu status de suspensão e dados do administrador.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsEditModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {error && (
+              <div className="p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleUpdateTenant} className="space-y-4 text-xs">
+              {/* Seção 1: Dados da Organização */}
+              <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+                <div className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-amber-500" />
+                  Dados da Organização
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Nome da Organização <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      Identificador (Slug) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editSlug}
+                      onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      Status da Organização <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as TenantStatus)}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+                    >
+                      <option value={TenantStatus.ATIVO}>Ativo (Acesso Liberado)</option>
+                      <option value={TenantStatus.SUSPENSO}>Suspenso (Acesso Bloqueado)</option>
+                      <option value={TenantStatus.INATIVO}>Inativo (Acesso Desativado)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Seção 2: Administrador Vinculado */}
+              <div className="space-y-3 p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40">
+                <div className="font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Administrador Vinculado
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Nome Completo do Administrador <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editAdminName}
+                    onChange={(e) => setEditAdminName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      CPF do Administrador <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editAdminCpf}
+                      onChange={(e) => handleCpfChange(e, true)}
+                      maxLength={14}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      Nova Senha (Opcional)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Deixe em branco para manter"
+                      value={editAdminPassword}
+                      onChange={(e) => setEditAdminPassword(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    E-mail para Recuperação de Acesso & Login <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={editAdminEmail}
+                    onChange={(e) => setEditAdminEmail(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-md shadow-amber-500/20 disabled:opacity-50"
+                >
+                  {savingEdit ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Customizado do Sistema (Exclusão, Suspensão, Reativação) */}
+      {confirmDialog && confirmDialog.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`p-2.5 rounded-2xl shrink-0 ${
+                  confirmDialog.variant === 'danger'
+                    ? 'bg-rose-500/10 text-rose-500'
+                    : confirmDialog.variant === 'warning'
+                    ? 'bg-amber-500/10 text-amber-500'
+                    : 'bg-emerald-500/10 text-emerald-500'
+                }`}
+              >
+                {confirmDialog.variant === 'danger' ? (
+                  <AlertCircle className="w-6 h-6" />
+                ) : confirmDialog.variant === 'warning' ? (
+                  <AlertTriangle className="w-6 h-6" />
+                ) : (
+                  <CheckCircle2 className="w-6 h-6" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  {confirmDialog.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                disabled={actionLoading}
+                className={`px-4 py-2 rounded-xl text-white font-black text-xs shadow-md transition-all disabled:opacity-50 ${
+                  confirmDialog.variant === 'danger'
+                    ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'
+                    : confirmDialog.variant === 'warning'
+                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-amber-500/20'
+                    : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                }`}
+              >
+                {actionLoading ? 'Processando...' : confirmDialog.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -22,6 +22,15 @@ export async function GET(req: NextRequest) {
     const rifa = await prisma.rifa.findFirst({
       where: whereClause,
       include: {
+        tenant: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            status: true,
+            isDeleted: true,
+          },
+        },
         prizes: {
           where: { isDeleted: false },
           orderBy: { position: 'asc' },
@@ -46,6 +55,22 @@ export async function GET(req: NextRequest) {
 
     if (!rifa) {
       return NextResponse.json({ error: 'Nenhuma rifa ativa encontrada.' }, { status: 404 });
+    }
+
+    // Se a organização do tenant estiver suspensa ou inativa, suspende a exibição pública da rifa
+    if (rifa.tenant) {
+      if (rifa.tenant.isDeleted || rifa.tenant.status === 'INATIVO') {
+        return NextResponse.json(
+          { error: 'Esta organização encontra-se inativa. Suas rifas e sorteios estão indisponíveis.' },
+          { status: 403 }
+        );
+      }
+      if (rifa.tenant.status === 'SUSPENSO') {
+        return NextResponse.json(
+          { error: 'As atividades e rifas desta organização estão temporariamente suspensas pela administração da plataforma.' },
+          { status: 403 }
+        );
+      }
     }
 
     // Buscar bilhetes contemplados nos 4 prêmios

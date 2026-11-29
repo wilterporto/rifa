@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { getSession } from '@/lib/auth';
+import { getSession, verifyTenantStatus } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
 import { AuditAction, UserRole } from '@/lib/types/enums';
@@ -26,6 +26,12 @@ export async function POST(req: NextRequest) {
       { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
       { status: 403 }
     );
+  }
+
+  // Se o tenant estiver suspenso ou inativo, bloqueia a realização de sorteios
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   try {

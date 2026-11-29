@@ -62,6 +62,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Se o usuário pertencer a um tenant, valida se o cadastro da organização está ativo
+    if (user.role !== UserRole.SUPERADMIN && user.tenant) {
+      if (user.tenant.isDeleted || user.tenant.status === 'INATIVO') {
+        return NextResponse.json(
+          { error: 'Acesso bloqueado: O cadastro desta organização está inativo. Entre em contato com a administração da plataforma.' },
+          { status: 403 }
+        );
+      }
+      if (user.tenant.status === 'SUSPENSO') {
+        return NextResponse.json(
+          { error: 'Acesso suspenso: O cadastro desta organização encontra-se temporariamente suspenso pela administração.' },
+          { status: 403 }
+        );
+      }
+    }
+
     // Salvar data e hora do login anterior antes de atualizar
     const previousLastLogin = user.lastLoginAt ? user.lastLoginAt.toISOString() : null;
 

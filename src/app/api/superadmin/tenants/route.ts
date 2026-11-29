@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
-import { AuditAction, UserRole } from '@/lib/types/enums';
+import { AuditAction, UserRole, TenantStatus } from '@/lib/types/enums';
 import { validateCpf } from '@/lib/cpf';
 
 const PAGE_SIZE = 30; // Paginação limitada a 30 por página
@@ -17,8 +17,12 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
 
-  const [totalItems, tenants] = await Promise.all([
+  // Consulta exclusiva para gestão de organizações (sem métricas operacionais de bilhetes/vendas de rifas)
+  const [totalItems, activeCount, suspendedCount, inactiveCount, tenants] = await Promise.all([
     prisma.tenant.count({ where: { isDeleted: false } }),
+    prisma.tenant.count({ where: { isDeleted: false, status: TenantStatus.ATIVO } }),
+    prisma.tenant.count({ where: { isDeleted: false, status: TenantStatus.SUSPENSO } }),
+    prisma.tenant.count({ where: { isDeleted: false, status: TenantStatus.INATIVO } }),
     prisma.tenant.findMany({
       where: { isDeleted: false },
       include: {
@@ -37,7 +41,6 @@ export async function GET(req: NextRequest) {
         _count: {
           select: {
             users: { where: { isDeleted: false } },
-            rifas: { where: { isDeleted: false } },
           },
         },
       },
@@ -49,66 +52,25 @@ export async function GET(req: NextRequest) {
 
   const totalPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
 
-  // Calcula estatísticas de bilhetes vendidos, % de vendas e % faltante para cada tenant
-  const tenantsComMetricas = await Promise.all(
-    tenants.map(async (t) => {
-      const rifas = await prisma.rifa.findMany({
-        where: { tenantId: t.id, isDeleted: false },
-        select: { id: true, totalNumbers: true },
-      });
-
-      const rifaIds = rifas.map((r) => r.id);
-      let totalTickets = 0;
-      let soldTickets = 0;
-      let reservedTickets = 0;
-      let availableTickets = 0;
-
-      if (rifaIds.length > 0) {
-        const [totalCount, pagosCount, reservadosCount, disponiveisCount] = await Promise.all([
-          prisma.bilhete.count({
-            where: { rifaId: { in: rifaIds }, isDeleted: false },
-          }),
-          prisma.bilhete.count({
-            where: { rifaId: { in: rifaIds }, status: 'PAGO', isDeleted: false },
-          }),
-          prisma.bilhete.count({
-            where: { rifaId: { in: rifaIds }, status: 'RESERVADO', isDeleted: false },
-          }),
-          prisma.bilhete.count({
-            where: { rifaId: { in: rifaIds }, status: 'DISPONIVEL', isDeleted: false },
-          }),
-        ]);
-
-        totalTickets = totalCount;
-        soldTickets = pagosCount;
-        reservedTickets = reservadosCount;
-        availableTickets = disponiveisCount;
-      }
-
-      const salesPercent = totalTickets > 0
-        ? Number(((soldTickets / totalTickets) * 100).toFixed(1))
-        : 0;
-      const remainingPercent = Number(Math.max(0, 100 - salesPercent).toFixed(1));
-      const remainingTickets = Math.max(0, totalTickets - soldTickets);
-
-      return {
-        ...t,
-        admin: t.users[0] || null,
-        stats: {
-          totalTickets,
-          soldTickets,
-          reservedTickets,
-          availableTickets,
-          salesPercent,
-          remainingPercent,
-          remainingTickets,
-        },
-      };
-    })
-  );
+  const formattedTenants = tenants.map((t) => ({
+    id: t.id,
+    name: t.name,
+    slug: t.slug,
+    status: t.status || TenantStatus.ATIVO,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    admin: t.users[0] || null,
+    usersCount: t._count.users,
+  }));
 
   return NextResponse.json({
-    tenants: tenantsComMetricas,
+    tenants: formattedTenants,
+    summary: {
+      totalTenants: totalItems,
+      activeTenants: activeCount,
+      suspendedTenants: suspendedCount,
+      inactiveTenants: inactiveCount,
+    },
     pagination: {
       page,
       pageSize: PAGE_SIZE,
@@ -210,6 +172,7 @@ export async function POST(req: NextRequest) {
         data: {
           name: name.trim(),
           slug: cleanSlug,
+          status: TenantStatus.ATIVO,
         },
       });
 

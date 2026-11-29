@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getSession, verifyTenantStatus } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { logAudit } from '@/lib/audit';
 import {
@@ -31,6 +31,12 @@ export async function GET(req: NextRequest) {
 
   if (!session.tenantId) {
     return NextResponse.json({ error: 'Usuário não possui organização vinculada.' }, { status: 403 });
+  }
+
+  // Verifica se o tenant está ativo (suspensão/inativação bloqueia acesso)
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);
@@ -144,6 +150,12 @@ export async function POST(req: NextRequest) {
       { error: 'Acesso restrito ao administrador do tenant.' },
       { status: 403 }
     );
+  }
+
+  // Verifica se o tenant está ativo (suspensão/inativação bloqueia acesso)
+  const tenantCheck = await verifyTenantStatus(session.tenantId);
+  if (!tenantCheck.allowed) {
+    return NextResponse.json({ error: tenantCheck.error }, { status: 403 });
   }
 
   try {

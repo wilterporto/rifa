@@ -22,6 +22,8 @@ export async function GET() {
           id: true,
           name: true,
           slug: true,
+          status: true,
+          isDeleted: true,
           smtpHost: true,
           smtpPort: true,
           smtpUser: true,
@@ -34,6 +36,16 @@ export async function GET() {
 
   if (!user) {
     return NextResponse.json({ user: null }, { status: 401 });
+  }
+
+  // Se o usuário pertencer a um tenant não-superadmin e o tenant estiver suspenso/inativo
+  if (user.role !== 'SUPERADMIN' && user.tenant) {
+    if (user.tenant.isDeleted || user.tenant.status === 'INATIVO') {
+      return NextResponse.json({ user: null, error: 'Acesso bloqueado: Organização inativa.' }, { status: 403 });
+    }
+    if (user.tenant.status === 'SUSPENSO') {
+      return NextResponse.json({ user: null, error: 'Acesso suspenso: Organização temporariamente suspensa.' }, { status: 403 });
+    }
   }
 
   return NextResponse.json({
