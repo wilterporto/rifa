@@ -1,12 +1,12 @@
 # RifaCloud - Plataforma Inteligente de Rifas Digitais 🇧🇷
 
-Sistema completo, moderno e seguro de rifa online com **200 nomes inusitados de cidades brasileiras** no formato `Cidade - UF`, desenvolvido em **Next.js (App Router)** com **TypeScript**, **Tailwind CSS**, **Prisma ORM** e preparado para hospedagem serverless na **Vercel** com banco de dados **PostgreSQL**.
+Sistema completo, moderno e seguro de rifa online com **200 nomes inusitados de cidades brasileiras** no formato `Cidade - UF`, desenvolvido em **Next.js (App Router)** com **TypeScript**, **Tailwind CSS**, **Prisma ORM** e preparado para hospedagem em nuvem com banco de dados **PostgreSQL**.
 
 ---
 
 ## 📌 Guia de Orientações para o GitHub
 
-Para o passo a passo completo de versionamento no GitHub, configuração do repositório, deploy na Vercel e instruções detalhadas, consulte o arquivo [ORIENTACOES_GITHUB.md](ORIENTACOES_GITHUB.md).
+Para o passo a passo completo de versionamento no GitHub, configuração do repositório, deploy e instruções detalhadas, consulte o arquivo [ORIENTACOES_GITHUB.md](ORIENTACOES_GITHUB.md).
 
 ---
 
@@ -31,8 +31,8 @@ Para o passo a passo completo de versionamento no GitHub, configuração do repo
    - Um único cadastro e um único comprovante PIX são enviados para todos os nomes escolhidos (`purchaseGroupId`).
    - O administrador pode aprovar ou rejeitar todos os nomes do pedido em lote.
 
-3. **Armazenamento de Imagens no PostgreSQL (Compatível com Vercel):**
-   - Comprovantes armazenados diretamente no banco de dados em formato binário (`bytea`), garantindo persistência sem depender do disco temporário da Vercel.
+3. **Armazenamento de Imagens e Documentos no PostgreSQL:**
+   - Comprovantes armazenados diretamente no banco de dados em formato binário (`bytea`), garantindo persistência e portabilidade direta no banco de dados.
 
 4. **Sorteio Seguro com Nomes Contemplados Distintos:**
    - O algoritmo de sorteio garante que cada prêmio da rifa contemple um ganhador diferente, sem repetição de bilhetes.
@@ -82,16 +82,14 @@ npm run dev
 
 ---
 
-## ☁️ Hospedagem na Vercel com Banco Neon
+## ☁️ Hospedagem e Publicação em Nuvem
 
-Para o guia detalhado passo a passo de publicação na **Vercel** com banco **Neon PostgreSQL Serverless**, consulte o arquivo completo:
-👉 **[GUIA_VERCEL_NEON.md](GUIA_VERCEL_NEON.md)**
+A aplicação está preparada para publicação em qualquer plataforma de hospedagem em nuvem com suporte a Next.js e PostgreSQL:
 
 1. Suba o código para o GitHub (veja as instruções em [ORIENTACOES_GITHUB.md](ORIENTACOES_GITHUB.md)).
-2. Crie o banco no [Neon](https://neon.tech) com connection pooling (`-pooler`).
-3. Importe o repositório na **Vercel**.
-4. Adicione as variáveis de ambiente:
-   - `DATABASE_URL`: String de conexão do Neon com `-pooler` e `?sslmode=require`.
+2. Configure seu banco de dados PostgreSQL em nuvem.
+3. Adicione as variáveis de ambiente:
+   - `DATABASE_URL`: String de conexão do seu banco de dados PostgreSQL com `?sslmode=require`.
    - `JWT_SECRET`: Chave secreta aleatória com 64+ caracteres.
-   - `NEXT_PUBLIC_APP_URL`: URL da sua aplicação na Vercel.
-5. Execute `npx prisma db push` e `node prisma/seed.js` conectando-se ao banco Neon.
+   - `NEXT_PUBLIC_APP_URL`: URL pública da sua aplicação.
+4. Execute `npx prisma db push` e `node prisma/seed.js` para inicializar a estrutura do banco.

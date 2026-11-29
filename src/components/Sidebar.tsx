@@ -38,7 +38,7 @@ export default function Sidebar({
       href: '/admin',
       icon: LayoutDashboard,
       superadminOnly: false,
-      tenantAdminOnly: false,
+      tenantAdminOnly: true,
     },
     {
       title: 'Gerenciar Rifas',
@@ -171,35 +171,36 @@ export default function Sidebar({
             );
           })}
 
-        <div className="pt-6 px-3 mb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-          Público
-        </div>
+        {!isSuperadmin && (
+          <>
+            <div className="pt-6 px-3 mb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Público
+            </div>
 
-        <Link
-          href="/"
-          target="_blank"
-          onClick={onClose}
-          className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all group border border-slate-800/60"
-        >
-          <div className="flex items-center space-x-3">
-            <ExternalLink className="w-5 h-5 text-emerald-400" />
-            <span>Página da Rifa</span>
-          </div>
-          <span className="text-[10px] text-slate-500 group-hover:text-slate-400">
-            Abrir
-          </span>
-        </Link>
+            <Link
+              href="/"
+              target="_blank"
+              onClick={onClose}
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all group border border-slate-800/60"
+            >
+              <div className="flex items-center space-x-3">
+                <ExternalLink className="w-5 h-5 text-emerald-400" />
+                <span>Página da Rifa</span>
+              </div>
+              <span className="text-[10px] text-slate-500 group-hover:text-slate-400">
+                Abrir
+              </span>
+            </Link>
+          </>
+        )}
       </div>
 
       {/* Footer / Version */}
-      <div className="p-4 border-t border-slate-800 text-xs text-slate-400 flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-400">Rifa Oficial</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
-            v2.0
-          </span>
-        </div>
-        <p className="text-[10px] text-slate-400">Hospedado na Vercel • Neon DB</p>
+      <div className="p-4 border-t border-slate-800 text-xs text-slate-400 flex items-center justify-between">
+        <span className="font-semibold text-slate-300">RifaCloud</span>
+        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
+          v1.0.0
+        </span>
       </div>
     </aside>
   );

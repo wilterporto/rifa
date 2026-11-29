@@ -1,6 +1,6 @@
 # 🇧🇷 Sistema de Rifa das 200 Cidades Brasileiras — Guia e Orientações para o GitHub
 
-Este documento reúne todas as orientações necessárias para versionamento no **GitHub**, configuração do ambiente de desenvolvimento, execução de testes automatizados e implantação em produção na **Vercel** com banco de dados **PostgreSQL**.
+Este documento reúne todas as orientações necessárias para versionamento no **GitHub**, configuração do ambiente de desenvolvimento, execução de testes automatizados e implantação em produção em nuvem com banco de dados **PostgreSQL**.
 
 ---
 
@@ -11,7 +11,7 @@ Este documento reúne todas as orientações necessárias para versionamento no 
 4. [Estrutura de Pastas](#-estrutura-de-pastas)
 5. [Preparação do Repositório no GitHub](#-preparação-do-repositório-no-github)
 6. [Instalação e Execução Local](#-instalação-e-execução-local)
-7. [Deploy na Vercel](#-deploy-na-vercel)
+7. [Deploy e Hospedagem em Nuvem](#-deploy-e-hospedagem-em-nuvem)
 8. [Credenciais de Acesso Administrativo](#-credenciais-de-acesso-administrativo)
 9. [Segurança e Diretrizes Mandatórias](#-segurança-e-diretrizes-mandatórias)
 10. [Bateria de Testes Automatizados](#-bateria-de-testes-automatizados)
@@ -46,7 +46,7 @@ Sistema moderno, responsivo e seguro de rifa digital com suporte à criação di
    - Ao avançar, é preenchido um **único cadastro** (Nome, WhatsApp, E-mail) e anexado **um único comprovante PIX**.
    - Os bilhetes são agrupados por um `purchaseGroupId`, permitindo ao administrador aprovar ou rejeitar todos os nomes do participante de uma só vez.
 
-3. **Armazenamento no Banco de Dados (PostgreSQL / Vercel):**
+3. **Armazenamento no Banco de Dados (PostgreSQL em Nuvem):**
    - O comprovante anexado é armazenado em formato binário (`Bytes` / `bytea`) na tabela `Bilhete` do PostgreSQL.
    - A exibição do comprovante é realizada pelo endpoint seguro `/api/images/bilhete/[id]` com cache privado e validação de tipos MIME.
 
@@ -62,7 +62,7 @@ Sistema moderno, responsivo e seguro de rifa digital com suporte à criação di
 * **Linguagem:** TypeScript
 * **Estilização:** Tailwind CSS (com suporte nativo a Dark/Light Mode)
 * **ORM:** Prisma ORM
-* **Banco de Dados:** PostgreSQL (compatível com Neon, Supabase, Vercel Postgres ou instância local)
+* **Banco de Dados:** PostgreSQL (compatível com provedores em nuvem ou instância local)
 * **Autenticação:** Sessão stateless segura via JWT assinado em cookies `HttpOnly`, `Secure` e `SameSite=Lax`
 * **Validação de Dados:** Zod e sanitização contra injeção e XSS
 
@@ -77,7 +77,6 @@ Sistema moderno, responsivo e seguro de rifa digital com suporte à criação di
 ├── package.json              # Dependências e scripts do projeto
 ├── README.md                 # Apresentação do projeto no GitHub
 ├── ORIENTACOES_GITHUB.md     # Este guia completo de orientações
-├── vercel.json               # Configurações de rotas para a Vercel
 ├── prisma/
 │   ├── schema.prisma         # Modelagem do banco de dados PostgreSQL
 │   └── seed.js               # Script de carga inicial (200 cidades, 4 prêmios, tenants e usuários)
@@ -130,7 +129,7 @@ git push -u origin main
 ```
 
 > [!IMPORTANT]
-> O arquivo `.gitignore` foi rigorosamente configurado para **nunca enviar arquivos sensíveis ao GitHub**, como `.env` (credenciais e senhas locais), `.next/` (artefatos de build) e arquivos de banco locais (`*.db`). O arquivo `.env.example` serve de base para outros desenvolvedores ou para o ambiente da Vercel.
+> O arquivo `.gitignore` foi rigorosamente configurado para **nunca enviar arquivos sensíveis ao GitHub**, como `.env` (credenciais e senhas locais), `.next/` (artefatos de build) e arquivos de banco locais (`*.db`). O arquivo `.env.example` serve de base para outros desenvolvedores ou para o ambiente de produção em nuvem.
 
 ---
 
@@ -172,31 +171,28 @@ npm run dev
 
 ---
 
-## ☁️ Deploy na Vercel
+## ☁️ Deploy e Hospedagem em Nuvem
 
-A aplicação foi projetada com arquitetura serverless totalmente compatível com a **Vercel**.
+A aplicação foi projetada com arquitetura serverless totalmente compatível com provedores de hospedagem em nuvem modernos.
 
 ### Passo a Passo para Implantação
 
 1. **Provisionar um Banco de Dados PostgreSQL na Nuvem:**
-   * Crie uma instância gratuita em qualquer provedor de PostgreSQL compatível, como:
-     - [Neon](https://neon.tech)
-     - [Supabase](https://supabase.com)
-     - [Vercel Postgres](https://vercel.com/docs/storage/vercel-postgres)
-   * Obtenha a string de conexão (ex: `postgresql://user:password@ep-xyz.neon.tech/rifa_db?sslmode=require`).
+   * Crie uma instância de PostgreSQL gerenciado compatível.
+   * Obtenha a string de conexão (ex: `postgresql://user:password@seu-host.cloud/rifa_db?sslmode=require`).
 
-2. **Conectar o Repositório no Dashboard da Vercel:**
-   * Acesse [vercel.com/new](https://vercel.com/new) e importe o repositório do GitHub.
+2. **Conectar o Repositório no Provedor de Nuvem:**
+   * Importe o repositório do GitHub na plataforma de hospedagem escolhida.
    * Selecione o Framework Preset como **Next.js**.
 
 3. **Configurar as Variáveis de Ambiente (Environment Variables):**
-   No formulário da Vercel, adicione as seguintes variáveis:
+   Adicione as seguintes variáveis no painel da sua hospedagem:
    
    | Nome da Variável | Descrição / Exemplo |
    |---|---|
    | `DATABASE_URL` | String de conexão do PostgreSQL na nuvem com SSL |
    | `JWT_SECRET` | Chave secreta segura com mais de 64 caracteres |
-   | `NEXT_PUBLIC_APP_URL` | URL de produção da Vercel (ex: `https://rifa-cidades.vercel.app`) |
+   | `NEXT_PUBLIC_APP_URL` | URL pública de produção da sua aplicação |
 
 4. **Executar a Migração e o Seed no Banco da Nuvem:**
    Antes ou logo após o primeiro deploy, execute localmente apontando para o banco da nuvem:
@@ -207,7 +203,7 @@ A aplicação foi projetada com arquitetura serverless totalmente compatível co
    ```
 
 5. **Deploy Automático:**
-   * A cada `git push` na branch `main`, a Vercel executará o build de produção e atualizará a aplicação automaticamente sem downtime.
+   * A cada `git push` na branch `main`, o build de produção é disparado e atualiza a aplicação automaticamente sem downtime.
 
 ---
 

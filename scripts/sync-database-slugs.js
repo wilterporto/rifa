@@ -46,14 +46,14 @@ async function syncSlugs(dbUrl, dbName) {
 }
 
 async function main() {
-  const neonUrl = process.env.NEON_DATABASE_URL || 'postgresql://neondb_owner:npg_nlfHTsa53LMd@ep-broad-snow-bdbg7b0i-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+  const cloudDbUrl = process.env.CLOUD_DATABASE_URL;
 
   // 1. Banco Local
   await syncSlugs(null, 'Local PostgreSQL');
 
-  // 2. Banco Neon (se fornecido)
-  if (neonUrl) {
-    await syncSlugs(neonUrl, 'Neon PostgreSQL Cloud');
+  // 2. Banco em Nuvem (se fornecido)
+  if (cloudDbUrl) {
+    await syncSlugs(cloudDbUrl, 'PostgreSQL Nuvem');
   }
 }
 

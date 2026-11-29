@@ -30,7 +30,11 @@ export default function LoginPage() {
         throw new Error(data.error || 'Falha ao autenticar');
       }
 
-      router.push('/admin');
+      if (data.user?.role === 'SUPERADMIN') {
+        router.push('/admin/tenants');
+      } else {
+        router.push('/admin');
+      }
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Erro inesperado no login');

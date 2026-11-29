@@ -643,6 +643,24 @@ async function runTests() {
     assert(sidebarFileContent.includes('tenantAdminOnly: true'), 'Sidebar configura itens de rifa com tenantAdminOnly: true');
     assert(sidebarFileContent.includes('item.tenantAdminOnly && isSuperadmin'), 'Sidebar esconde itens operacionais de rifas para o Superadmin');
 
+    // G) Verificação das Novas Regras de Visão Geral, Página da Rifa e Rodapé
+    assert(sidebarFileContent.includes("title: 'Visão Geral'") && sidebarFileContent.includes("tenantAdminOnly: true"), 'Menu "Visão Geral" possui tenantAdminOnly: true');
+    assert(sidebarFileContent.includes('{!isSuperadmin && (') && sidebarFileContent.includes('Página da Rifa'), 'Menu "Página da Rifa" está ocultado para o Superadmin');
+    assert(sidebarFileContent.includes('RifaCloud') && sidebarFileContent.includes('v1.0.0'), 'Rodapé da sidebar exibe RifaCloud e v1.0.0');
+    assert(!sidebarFileContent.toLowerCase().includes('vercel') && !sidebarFileContent.toLowerCase().includes('neon'), 'Sidebar não contém referências a Vercel nem a Neon');
+
+    const adminPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/page.tsx'), 'utf-8');
+    assert(adminPageContent.includes("router.replace('/admin/tenants')"), 'Página /admin redireciona Superadmin imediatamente para /admin/tenants');
+
+    const readmeContent = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf-8');
+    assert(!readmeContent.toLowerCase().includes('vercel') && !readmeContent.toLowerCase().includes('neondb'), 'README.md não contém referências a Vercel ou NeonDB');
+
+    const orientacoesContent = fs.readFileSync(path.join(__dirname, '../ORIENTACOES_GITHUB.md'), 'utf-8');
+    assert(!orientacoesContent.toLowerCase().includes('vercel') && !orientacoesContent.toLowerCase().includes('neondb'), 'ORIENTACOES_GITHUB.md não contém referências a Vercel ou NeonDB');
+
+    const guiaVercelNeonExists = fs.existsSync(path.join(__dirname, '../GUIA_VERCEL_NEON.md'));
+    assert(!guiaVercelNeonExists, 'Arquivo GUIA_VERCEL_NEON.md foi removido com sucesso');
+
     // Limpeza do tenant e usuário de teste
     await prisma.user.delete({ where: { id: createdTenantResult.adminUser.id } });
     await prisma.tenant.delete({ where: { id: createdTenantResult.tenant.id } });
