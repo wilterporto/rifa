@@ -13,6 +13,7 @@ import {
   ExternalLink,
   UserCheck,
   Sparkles,
+  BookOpen,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -65,6 +66,13 @@ export default function Sidebar({
       title: 'Importação Excel',
       href: '/admin/importar',
       icon: FileSpreadsheet,
+      superadminOnly: false,
+      tenantAdminOnly: true,
+    },
+    {
+      title: 'Manual de Uso',
+      href: '/admin/manual',
+      icon: BookOpen,
       superadminOnly: false,
       tenantAdminOnly: true,
     },

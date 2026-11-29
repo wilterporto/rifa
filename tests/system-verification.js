@@ -744,6 +744,28 @@ async function runTests() {
     });
     assert(activeUsersCount > 0, 'Tenant possui dependência ativa de usuário administrador vinculado');
 
+    // J) Validação do Manual de Orientação do Administrador do Tenant
+    assert(sidebarFileContent.includes("title: 'Manual de Uso'"), 'Sidebar inclui o menu "Manual de Uso"');
+    assert(sidebarFileContent.includes("href: '/admin/manual'"), 'Menu aponta para a rota /admin/manual');
+
+    const manualPageExists = fs.existsSync(path.join(__dirname, '../src/app/admin/manual/page.tsx'));
+    assert(manualPageExists, 'Arquivo de página /admin/manual existe fisicamente');
+
+    const manualPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/manual/page.tsx'), 'utf-8');
+    assert(manualPageContent.includes('Manual de Orientação e Uso do Sistema'), 'Página do manual possui título oficial');
+    assert(manualPageContent.includes('Primeiros Passos & Painel'), 'Manual possui capítulo de Primeiros Passos');
+    assert(manualPageContent.includes('Criação & Gestão Completa de Rifas'), 'Manual possui capítulo de Gestão de Rifas');
+    assert(manualPageContent.includes('Gestão de Bilhetes, Pedidos & Comprovantes'), 'Manual possui capítulo de Bilhetes e Comprovantes');
+    assert(manualPageContent.includes('Importação Rápida em Massa via Excel'), 'Manual possui capítulo de Importação Excel');
+    assert(manualPageContent.includes('Sala de Sorteios & Transparência'), 'Manual possui capítulo de Sala de Sorteios');
+    assert(manualPageContent.includes('E-mails & Configuração do Servidor SMTP'), 'Manual possui capítulo de Configuração SMTP');
+    assert(manualPageContent.includes('Boas Práticas de Segurança & Perguntas Frequentes'), 'Manual possui capítulo de Segurança e FAQ');
+
+    const manualMdExists = fs.existsSync(path.join(__dirname, '../MANUAL_ADMINISTRADOR_TENANT.md'));
+    assert(manualMdExists, 'Arquivo MANUAL_ADMINISTRADOR_TENANT.md existe no repositório');
+    const manualMdContent = fs.readFileSync(path.join(__dirname, '../MANUAL_ADMINISTRADOR_TENANT.md'), 'utf-8');
+    assert(manualMdContent.length > 2000, 'MANUAL_ADMINISTRADOR_TENANT.md possui conteúdo substancial de orientação');
+
     // Limpeza do tenant e usuário de teste
     await prisma.user.delete({ where: { id: createdTenantResult.adminUser.id } });
     await prisma.tenant.delete({ where: { id: createdTenantResult.tenant.id } });
