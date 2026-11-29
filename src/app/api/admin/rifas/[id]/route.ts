@@ -16,6 +16,14 @@ export async function GET(
     return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
   }
 
+  // O Super-administrador não pode ter acesso direto às rifas como se fosse administrador do tenant
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à gestão de rifas de tenants.' },
+      { status: 403 }
+    );
+  }
+
   const { id } = params;
   const rifa = await prisma.rifa.findUnique({
     where: { id },
@@ -35,6 +43,14 @@ export async function GET(
 
   if (!rifa || rifa.isDeleted) {
     return NextResponse.json({ error: 'Rifa não encontrada' }, { status: 404 });
+  }
+
+  // O administrador do tenant só pode acessar rifas do seu próprio tenant
+  if (!session.tenantId || rifa.tenantId !== session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador desta organização.' },
+      { status: 403 }
+    );
   }
 
   // Estatísticas
@@ -62,14 +78,30 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 403 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode alterar rifas de tenants diretamente
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não pode alterar rifas de tenants diretamente.' },
+      { status: 403 }
+    );
   }
 
   const { id } = params;
   const rifa = await prisma.rifa.findUnique({ where: { id } });
   if (!rifa || rifa.isDeleted) {
     return NextResponse.json({ error: 'Rifa não encontrada' }, { status: 404 });
+  }
+
+  // O administrador do tenant só pode alterar rifas da sua própria organização
+  if (session.role !== UserRole.ADMIN || !session.tenantId || rifa.tenantId !== session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador desta organização.' },
+      { status: 403 }
+    );
   }
 
   try {
@@ -133,14 +165,30 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 403 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode excluir rifas de tenants diretamente
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não pode excluir rifas de tenants diretamente.' },
+      { status: 403 }
+    );
   }
 
   const { id } = params;
   const rifa = await prisma.rifa.findUnique({ where: { id } });
   if (!rifa || rifa.isDeleted) {
     return NextResponse.json({ error: 'Rifa não encontrada' }, { status: 404 });
+  }
+
+  // O administrador do tenant só pode excluir rifas da sua própria organização
+  if (session.role !== UserRole.ADMIN || !session.tenantId || rifa.tenantId !== session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador desta organização.' },
+      { status: 403 }
+    );
   }
 
   // 1. Validação estrita de dependências: Bloqueia exclusão se houver compras ou reservas

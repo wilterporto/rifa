@@ -21,6 +21,7 @@ import {
   Copy,
   Check,
   ExternalLink,
+  Building2,
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -47,6 +48,7 @@ export default function GerenciarRifasPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [isSuperadminRestricted, setIsSuperadminRestricted] = useState(false);
 
   const handleCopyLink = (slug: string) => {
     if (typeof window === 'undefined') return;
@@ -94,7 +96,11 @@ export default function GerenciarRifasPage() {
         setTotalPages(data.pagination.totalPages);
         setTotalItems(data.pagination.total);
       } else {
-        setFeedback({ type: 'error', message: data.error || 'Erro ao carregar rifas.' });
+        if (res.status === 403 && data.error?.includes('Super-Administrador')) {
+          setIsSuperadminRestricted(true);
+        } else {
+          setFeedback({ type: 'error', message: data.error || 'Erro ao carregar rifas.' });
+        }
       }
     } catch (err) {
       setFeedback({ type: 'error', message: 'Erro de conexão ao carregar rifas.' });
@@ -220,6 +226,33 @@ export default function GerenciarRifasPage() {
       setFeedback({ type: 'error', message: 'Erro de conexão ao excluir rifa.' });
     }
   };
+
+  if (isSuperadminRestricted) {
+    return (
+      <div className="p-8 rounded-3xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 text-center space-y-4 max-w-2xl mx-auto my-12">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+          <Building2 className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+          Acesso Restrito ao Administrador do Tenant
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          O <strong>Super-Administrador</strong> gerencia a governança global, criação de organizações e auditoria do sistema, não possuindo acesso operacional direto às rifas e sorteios de tenants.
+        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Cada rifa deve ser criada e administrada exclusivamente pelo usuário administrador vinculado à sua respectiva organização.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/admin/tenants"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition-all"
+          >
+            <span>Ir para Gestão de Organizações (Tenants)</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

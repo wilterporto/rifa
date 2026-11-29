@@ -16,14 +16,29 @@ import {
   Percent,
   Clock,
   Sparkles,
+  UserCheck,
+  Mail,
+  ShieldCheck,
+  Key,
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
+import { formatCpf, cleanCpf } from '@/lib/cpf';
+
+interface TenantAdminUser {
+  id: string;
+  name: string;
+  cpf?: string | null;
+  email: string;
+  role: string;
+  lastLoginAt?: string | null;
+}
 
 interface Tenant {
   id: string;
   name: string;
   slug: string;
   createdAt: string;
+  admin?: TenantAdminUser | null;
   _count: {
     users: number;
     rifas: number;
@@ -46,10 +61,14 @@ export default function TenantsAdminPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
 
-  // Modal de Criação de Tenant
+  // Modal de Criação de Tenant e Administrador
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [adminCpf, setAdminCpf] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -77,6 +96,14 @@ export default function TenantsAdminPage() {
     }
   };
 
+  const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const clean = cleanCpf(raw);
+    if (clean.length <= 11) {
+      setAdminCpf(formatCpf(clean));
+    }
+  };
+
   const handleCreateTenant = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -86,26 +113,43 @@ export default function TenantsAdminPage() {
       const res = await fetch('/api/superadmin/tenants', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, slug }),
+        body: JSON.stringify({
+          name,
+          slug,
+          adminName,
+          adminCpf,
+          adminEmail,
+          adminPassword,
+        }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao criar tenant');
+      if (!res.ok) throw new Error(data.error || 'Erro ao criar organização e administrador');
 
-      setFeedbackMessage({ type: 'success', text: 'Organização/Tenant criada com sucesso!' });
+      setFeedbackMessage({
+        type: 'success',
+        text: `Organização "${name}" e Administrador "${adminName}" cadastrados com sucesso!`,
+      });
       setIsModalOpen(false);
+
+      // Limpar formulário
       setName('');
       setSlug('');
+      setAdminName('');
+      setAdminCpf('');
+      setAdminEmail('');
+      setAdminPassword('');
+
       await fetchTenants();
     } catch (err: any) {
-      setError(err.message || 'Erro ao criar tenant');
+      setError(err.message || 'Erro ao criar organização e administrador');
     } finally {
       setCreating(false);
     }
   };
 
   const handleDeleteTenant = async (id: string, tenantName: string) => {
-    if (!confirm(`Deseja realizar a exclusão lógica do tenant "${tenantName}"?`)) return;
+    if (!confirm(`Deseja realizar a exclusão lógica do tenant "${tenantName}"? Esta ação só será permitida se não houver dependências.`)) return;
 
     try {
       const res = await fetch(`/api/superadmin/tenants/${id}`, {
@@ -141,16 +185,19 @@ export default function TenantsAdminPage() {
             Organizações & Multitenancy
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Tela exclusiva para o Superadmin. Gerencie as organizações e acompanhe as vendas e o percentual faltante de cada ambiente.
+            Tela exclusiva para o Superadmin. Gerencie as organizações, seus administradores exclusivos e acompanhe as métricas consolidadas.
           </p>
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={() => {
+            setError(null);
+            setIsModalOpen(true);
+          }}
           className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Nova Organização (Tenant)</span>
+          <span>Nova Organização & Administrador</span>
         </button>
       </div>
 
@@ -226,16 +273,16 @@ export default function TenantsAdminPage() {
         </div>
       )}
 
-      {/* Tabela de Tenants (Limitada a 30 por página) */}
+      {/* Tabela de Tenants (Limitada a 30 por página conforme diretrizes) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <tr>
-                <th className="px-5 py-3.5">Nome do Tenant</th>
-                <th className="px-5 py-3.5">Slug (Identificador)</th>
-                <th className="px-5 py-3.5">Usuários</th>
-                <th className="px-5 py-3.5">Rifas</th>
+                <th className="px-5 py-3.5">Organização (Tenant)</th>
+                <th className="px-5 py-3.5">Slug</th>
+                <th className="px-5 py-3.5">Administrador Vinculado</th>
+                <th className="px-5 py-3.5 text-center">Rifas</th>
                 <th className="px-5 py-3.5">Bilhetes Vendidos</th>
                 <th className="px-5 py-3.5 text-center">% Vendas</th>
                 <th className="px-5 py-3.5 text-center">% Faltante</th>
@@ -248,13 +295,13 @@ export default function TenantsAdminPage() {
                 <tr>
                   <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
                     <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                    Carregando tenants...
+                    Carregando organizações...
                   </td>
                 </tr>
               ) : tenants.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
-                    Nenhum tenant cadastrado.
+                    Nenhuma organização cadastrada.
                   </td>
                 </tr>
               ) : (
@@ -266,14 +313,29 @@ export default function TenantsAdminPage() {
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">
                       {t.slug}
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-700 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-slate-400" />
-                        {t._count.users}
-                      </span>
+                    <td className="px-5 py-3.5 text-xs">
+                      {t.admin ? (
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>{t.admin.name}</span>
+                          </div>
+                          <div className="text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                            <Mail className="w-3 h-3 text-slate-400" />
+                            <span>{t.admin.email}</span>
+                          </div>
+                          {t.admin.cpf && (
+                            <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                              CPF: {formatCpf(t.admin.cpf)}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-amber-500 font-medium">Sem administrador direto</span>
+                      )}
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-700 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1">
+                    <td className="px-5 py-3.5 text-xs text-center text-slate-700 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1 font-semibold">
                         <Ticket className="w-3.5 h-3.5 text-slate-400" />
                         {t._count.rifas}
                       </span>
@@ -317,11 +379,10 @@ export default function TenantsAdminPage() {
                       {formatDateTime(t.createdAt)}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {/* Botão de exclusão sujeito à verificação de dependência */}
                       <button
                         onClick={() => handleDeleteTenant(t.id, t.name)}
-                        title="Exclusão lógica (Verifica dependências com usuários/rifas)"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                        title="Excluir tenant (aplica exclusão lógica se sem dependências)"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -333,13 +394,12 @@ export default function TenantsAdminPage() {
           </table>
         </div>
 
-        {/* Paginação Limitada a 30 por página (Regra Obrigatória) */}
+        {/* Paginação Limitada a 30 por página */}
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <div>
-            Página <strong>{page}</strong> de <strong>{totalPages}</strong> (30 itens por página)
+            Página <span className="font-bold">{page}</span> de <span className="font-bold">{totalPages}</span> ({totalItems} organizações)
           </div>
-
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-1">
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
@@ -358,14 +418,20 @@ export default function TenantsAdminPage() {
         </div>
       </div>
 
-      {/* Modal de Criação de Tenant com Asterisco Vermelho nos Campos Obrigatórios */}
+      {/* Modal de Criação de Tenant e Administrador Vinculado com Asterisco Vermelho nos Campos Obrigatórios */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-4 my-8">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                Nova Organização (Tenant)
-              </h3>
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-amber-500" />
+                  Nova Organização & Administrador
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Cadastre o tenant e seu respectivo administrador exclusivo.
+                </p>
+              </div>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
@@ -382,39 +448,119 @@ export default function TenantsAdminPage() {
             )}
 
             <form onSubmit={handleCreateTenant} className="space-y-4 text-xs">
-              <div>
-                {/* Campo com 1 asterisco vermelho obrigatório */}
-                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                  Nome da Organização <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Rifa Beneficente do Sul"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (!slug) {
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-'));
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                />
+              {/* Seção 1: Dados da Organização */}
+              <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+                <div className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-amber-500" />
+                  Dados da Organização (Tenant)
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Nome da Organização <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Rifa Beneficente do Nordeste"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (!slug) {
+                        setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-'));
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Identificador Único (Slug) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="rifa-nordeste"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
+                  />
+                </div>
               </div>
 
-              <div>
-                {/* Campo com 1 asterisco vermelho obrigatório */}
-                <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                  Identificador Único (Slug) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="rifa-sul"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
-                />
+              {/* Seção 2: Administrador Exclusivo do Tenant */}
+              <div className="space-y-3 p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40">
+                <div className="font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Administrador Exclusivo do Tenant
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
+                  Este usuário gerenciará as rifas desta organização com exclusividade, não podendo configurar outros tenants.
+                </p>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Nome Completo do Administrador <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Carlos Eduardo de Oliveira"
+                    value={adminName}
+                    onChange={(e) => setAdminName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      CPF do Administrador <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="000.000.000-00"
+                      value={adminCpf}
+                      onChange={handleCpfChange}
+                      maxLength={14}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                      Senha Inicial <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Mínimo 6 caracteres"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    E-mail para Recuperação de Acesso & Login <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="admin.organizacao@empresa.com.br"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Utilizado para login e para notificações de recuperação de conta.
+                  </span>
+                </div>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2">
@@ -428,9 +574,9 @@ export default function TenantsAdminPage() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-md shadow-amber-500/20"
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-md shadow-amber-500/20 disabled:opacity-50"
                 >
-                  {creating ? 'Criando...' : 'Criar Tenant'}
+                  {creating ? 'Cadastrando...' : 'Cadastrar Organização & Admin'}
                 </button>
               </div>
             </form>

@@ -12,8 +12,23 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode ter acesso direto aos bilhetes de tenants
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à aprovação ou alteração de bilhetes de tenants.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+      { status: 403 }
+    );
   }
 
   const { id } = params;
@@ -27,6 +42,14 @@ export async function PATCH(
 
   if (!bilhete) {
     return NextResponse.json({ error: 'Bilhete não encontrado' }, { status: 404 });
+  }
+
+  // Administrador exclusivo do seu tenant
+  if (bilhete.rifa.tenantId !== session.tenantId) {
+    return NextResponse.json(
+      { error: 'Você só pode gerenciar bilhetes da sua própria organização.' },
+      { status: 403 }
+    );
   }
 
   const isGroupAction = scope === 'GROUP' && Boolean(bilhete.purchaseGroupId);

@@ -15,7 +15,9 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Building2,
 } from 'lucide-react';
+import Link from 'next/link';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
 interface Bilhete {
@@ -49,6 +51,7 @@ export default function BilhetesAdminPage() {
   const [viewingReceipt, setViewingReceipt] = useState<Bilhete | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isSuperadminRestricted, setIsSuperadminRestricted] = useState(false);
 
   useEffect(() => {
     fetchBilhetes();
@@ -68,6 +71,10 @@ export default function BilhetesAdminPage() {
         setBilhetes(json.items || []);
         setTotalPages(json.pagination?.totalPages || 1);
         setTotalItems(json.pagination?.totalItems || 0);
+      } else {
+        if (res.status === 403 && json.error?.includes('Super-Administrador')) {
+          setIsSuperadminRestricted(true);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -124,6 +131,33 @@ export default function BilhetesAdminPage() {
       alert('Erro ao excluir bilhete.');
     }
   };
+
+  if (isSuperadminRestricted) {
+    return (
+      <div className="p-8 rounded-3xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 text-center space-y-4 max-w-2xl mx-auto my-12">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+          <Building2 className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+          Acesso Restrito ao Administrador do Tenant
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          O <strong>Super-Administrador</strong> não possui acesso operacional direto à aprovação e gestão de bilhetes e comprovantes de tenants.
+        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          A gestão de comprovantes e bilhetes é uma responsabilidade exclusiva do administrador vinculado a cada organização.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/admin/tenants"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition-all"
+          >
+            <span>Ir para Gestão de Organizações (Tenants)</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

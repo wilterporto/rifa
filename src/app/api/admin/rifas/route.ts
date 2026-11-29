@@ -21,19 +21,28 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
   }
 
+  // O Super-administrador não pode ter acesso direto às rifas como se fosse administrador do tenant
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à gestão de rifas de tenants. O gerenciamento é exclusivo de cada administrador de tenant.' },
+      { status: 403 }
+    );
+  }
+
+  if (!session.tenantId) {
+    return NextResponse.json({ error: 'Usuário não possui organização vinculada.' }, { status: 403 });
+  }
+
   const { searchParams } = new URL(req.url);
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
   const limit = 30; // Regra obrigatória: 30 itens por página
   const skip = (page - 1) * limit;
 
+  // Restringe estritamente ao tenant do usuário administrador
   const whereClause: any = {
     isDeleted: false,
+    tenantId: session.tenantId,
   };
-
-  // Se não for superadmin, restringe ao tenant do usuário
-  if (session.role !== UserRole.SUPERADMIN && session.tenantId) {
-    whereClause.tenantId = session.tenantId;
-  }
 
   const [rifas, total] = await Promise.all([
     prisma.rifa.findMany({
@@ -118,8 +127,23 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 403 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode criar rifas de tenants diretamente
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não pode criar rifas diretamente. A criação de rifas é restrita aos administradores de cada organização.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito ao administrador do tenant.' },
+      { status: 403 }
+    );
   }
 
   try {
@@ -139,7 +163,6 @@ export async function POST(req: NextRequest) {
       pixName,
       pixCity,
       activateImmediately = false,
-      tenantId: customTenantId,
     } = body;
 
     // 1. Validação estrita dos campos obrigatórios
@@ -187,19 +210,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Os dados do PIX (Chave, Nome e Cidade) são obrigatórios.' }, { status: 400 });
     }
 
-    // Tenant do usuário ou especificado pelo Superadmin
-    let targetTenantId = session.tenantId;
-    if (session.role === UserRole.SUPERADMIN && customTenantId) {
-      targetTenantId = customTenantId;
-    }
-
-    if (!targetTenantId) {
-      const firstTenant = await prisma.tenant.findFirst({ where: { isDeleted: false } });
-      if (!firstTenant) {
-        return NextResponse.json({ error: 'Nenhum tenant cadastrado no sistema.' }, { status: 400 });
-      }
-      targetTenantId = firstTenant.id;
-    }
+    // Tenant do administrador autenticado (exclusivo do seu tenant)
+    const targetTenantId = session.tenantId;
 
     // 2. Gerar lista dos bilhetes a partir do catálogo temático ou sequencial
     const generatedTickets = getThemeTicketItems(ticketType, namingTheme, parsedQty);

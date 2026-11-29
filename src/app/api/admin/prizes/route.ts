@@ -13,6 +13,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
+    // O Super-administrador não pode ter acesso direto aos prêmios e sorteios de tenants
+    if (session.role === UserRole.SUPERADMIN) {
+      return NextResponse.json(
+        { error: 'O Super-Administrador não possui acesso direto aos prêmios e sorteios de tenants.' },
+        { status: 403 }
+      );
+    }
+
+    if (session.role !== UserRole.ADMIN || !session.tenantId) {
+      return NextResponse.json(
+        { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const rifaIdParam = searchParams.get('rifaId');
 
@@ -22,12 +37,17 @@ export async function GET(req: NextRequest) {
         where: {
           status: 'ATIVA',
           isDeleted: false,
-          ...(session.role !== UserRole.SUPERADMIN && session.tenantId
-            ? { tenantId: session.tenantId }
-            : {}),
+          tenantId: session.tenantId,
         },
       });
       targetRifaId = activeRifa?.id || null;
+    } else {
+      const checkRifa = await prisma.rifa.findFirst({
+        where: { id: targetRifaId, tenantId: session.tenantId, isDeleted: false },
+      });
+      if (!checkRifa) {
+        return NextResponse.json({ error: 'Rifa não encontrada ou não pertence à sua organização.' }, { status: 403 });
+      }
     }
 
     const whereClause: any = { isDeleted: false };
@@ -104,13 +124,37 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode alterar prêmios de rifas de tenants
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à alteração de prêmios de tenants.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+      { status: 403 }
+    );
   }
 
   try {
     const body = await req.json();
     const { id, title, description, value, imageUrl } = body;
+
+    const existingPrize = await prisma.prize.findUnique({
+      where: { id },
+      include: { rifa: true },
+    });
+
+    if (!existingPrize || existingPrize.rifa.tenantId !== session.tenantId) {
+      return NextResponse.json({ error: 'Prêmio não encontrado ou não pertence à sua organização.' }, { status: 403 });
+    }
 
     const prize = await prisma.prize.update({
       where: { id },

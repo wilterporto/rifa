@@ -38,36 +38,42 @@ export default function Sidebar({
       href: '/admin',
       icon: LayoutDashboard,
       superadminOnly: false,
+      tenantAdminOnly: false,
     },
     {
       title: 'Gerenciar Rifas',
       href: '/admin/rifas',
       icon: Sparkles,
       superadminOnly: false,
+      tenantAdminOnly: true,
     },
     {
       title: 'Bilhetes & Comprovantes',
       href: '/admin/bilhetes',
       icon: Ticket,
       superadminOnly: false,
+      tenantAdminOnly: true,
     },
     {
       title: 'Sala de Sorteio',
       href: '/admin/sorteio',
       icon: Trophy,
       superadminOnly: false,
+      tenantAdminOnly: true,
     },
     {
       title: 'Importação Excel',
       href: '/admin/importar',
       icon: FileSpreadsheet,
       superadminOnly: false,
+      tenantAdminOnly: true,
     },
     {
       title: 'Meu Perfil',
       href: '/admin/perfil',
       icon: UserCheck,
       superadminOnly: false,
+      tenantAdminOnly: false,
     },
     // Menus visíveis exclusivamente para o Superadmin
     {
@@ -75,12 +81,14 @@ export default function Sidebar({
       href: '/admin/auditoria',
       icon: ShieldAlert,
       superadminOnly: true,
+      tenantAdminOnly: false,
     },
     {
       title: 'Tenants & Organizações',
       href: '/admin/tenants',
       icon: Building2,
       superadminOnly: true,
+      tenantAdminOnly: false,
     },
   ];
 
@@ -124,7 +132,11 @@ export default function Sidebar({
         </div>
 
         {menuItems
-          .filter((item) => !item.superadminOnly || isSuperadmin)
+          .filter((item) => {
+            if (item.superadminOnly && !isSuperadmin) return false;
+            if (item.tenantAdminOnly && isSuperadmin) return false;
+            return true;
+          })
           .map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;

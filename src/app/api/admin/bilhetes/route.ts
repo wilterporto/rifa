@@ -7,8 +7,23 @@ const PAGE_SIZE = 30; // Regra obrigatória: 30 registros por página
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode ter acesso direto aos bilhetes como se fosse administrador do tenant
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à gestão de bilhetes e comprovantes de tenants.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+      { status: 403 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -19,9 +34,10 @@ export async function GET(req: NextRequest) {
 
   const where: Record<string, unknown> = {
     isDeleted: false,
+    rifa: { tenantId: session.tenantId },
   };
 
-  // Se especificado rifaId ou buscar a ativa
+  // Se especificado rifaId ou buscar a ativa da organização do admin
   if (rifaIdParam) {
     where.rifaId = rifaIdParam;
   } else {
@@ -29,13 +45,11 @@ export async function GET(req: NextRequest) {
       where: {
         status: 'ATIVA',
         isDeleted: false,
-        ...(session.tenantId && session.role !== UserRole.SUPERADMIN ? { tenantId: session.tenantId } : {}),
+        tenantId: session.tenantId,
       },
     });
     if (activeRifa) {
       where.rifaId = activeRifa.id;
-    } else if (session.tenantId && session.role !== UserRole.SUPERADMIN) {
-      where.rifa = { tenantId: session.tenantId };
     }
   }
 
@@ -53,11 +67,9 @@ export async function GET(req: NextRequest) {
     ];
   }
 
-  const statsWhere: any = { isDeleted: false };
+  const statsWhere: any = { isDeleted: false, rifa: { tenantId: session.tenantId } };
   if (where.rifaId) {
     statsWhere.rifaId = where.rifaId;
-  } else if (session.tenantId && session.role !== UserRole.SUPERADMIN) {
-    statsWhere.rifa = { tenantId: session.tenantId };
   }
 
   const [totalItems, items, stats] = await Promise.all([

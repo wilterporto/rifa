@@ -9,8 +9,23 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode ter acesso direto aos sorteios de rifas de tenants
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à realização de sorteios. Os sorteios devem ser conduzidos exclusivamente pelo administrador da organização responsável.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+      { status: 403 }
+    );
   }
 
   try {
@@ -28,6 +43,9 @@ export async function POST(req: NextRequest) {
           include: { rifa: true },
         });
         if (!prize) return NextResponse.json({ error: 'Prêmio não encontrado' }, { status: 404 });
+        if (prize.rifa.tenantId !== session.tenantId) {
+          return NextResponse.json({ error: 'Acesso restrito à sua própria organização.' }, { status: 403 });
+        }
 
         await prisma.prize.update({
           where: { id: targetPrizeId },
@@ -76,7 +94,11 @@ export async function POST(req: NextRequest) {
     // 2. AÇÃO: SORTEAR TODOS OS 4 PRÊMIOS DE UMA VEZ COM 4 NOMES CONTEMPLADOS DISTINTOS
     if (action === 'DRAW_ALL') {
       const rifa = await prisma.rifa.findFirst({
-        where: rifaId ? { id: rifaId } : { status: 'ATIVA', isDeleted: false },
+        where: {
+          ...(rifaId ? { id: rifaId } : { status: 'ATIVA' }),
+          tenantId: session.tenantId,
+          isDeleted: false,
+        },
         include: {
           prizes: { where: { isDeleted: false }, orderBy: { position: 'asc' } },
         },
@@ -191,6 +213,10 @@ export async function POST(req: NextRequest) {
 
     if (!prize) {
       return NextResponse.json({ error: 'Prêmio não encontrado' }, { status: 404 });
+    }
+
+    if (prize.rifa.tenantId !== session.tenantId) {
+      return NextResponse.json({ error: 'Acesso restrito à sua própria organização.' }, { status: 403 });
     }
 
     if (prize.winnerTicketId) {

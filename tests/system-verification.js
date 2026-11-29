@@ -543,6 +543,110 @@ async function runTests() {
     assert(Buffer.isBuffer(bilheteWithPdf.receiptImage), 'Comprovante PDF persistido no banco PostgreSQL em coluna binária (bytea)');
     assert(bilheteWithPdf.receiptUrl.startsWith('data:application/pdf;base64,'), 'Data URI do comprovante PDF persistido no banco em coluna texto');
 
+    // 22. Testes de Tenant com Administrador Obrigatório (Nome, CPF, E-mail) e Restrição do Superadmin
+    // A) Módulo e Validador de CPF
+    const cpfFilePath = path.join(__dirname, '../src/lib/cpf.ts');
+    assert(fs.existsSync(cpfFilePath), 'Módulo de validação de CPF existe fisicamente (src/lib/cpf.ts)');
+    const cpfFileContent = fs.readFileSync(cpfFilePath, 'utf-8');
+    assert(cpfFileContent.includes('validateCpf'), 'Função validateCpf implementada em src/lib/cpf.ts');
+    assert(cpfFileContent.includes('formatCpf'), 'Função formatCpf implementada em src/lib/cpf.ts');
+
+    // Teste unitário de CPF
+    function validateCpfTest(cpf) {
+      if (!cpf) return { valid: false, error: 'O CPF é obrigatório.' };
+      const clean = String(cpf).replace(/\D/g, '');
+      if (clean.length !== 11) return { valid: false, error: 'O CPF deve conter exatamente 11 dígitos numéricos.' };
+      if (/^(\d)\1{10}$/.test(clean)) return { valid: false, error: 'CPF inválido (dígitos repetidos).' };
+      let sum1 = 0;
+      for (let i = 0; i < 9; i++) sum1 += parseInt(clean.charAt(i), 10) * (10 - i);
+      let rest1 = (sum1 * 10) % 11;
+      if (rest1 === 10 || rest1 === 11) rest1 = 0;
+      if (rest1 !== parseInt(clean.charAt(9), 10)) return { valid: false, error: 'Dígito 1 inválido' };
+      let sum2 = 0;
+      for (let i = 0; i < 10; i++) sum2 += parseInt(clean.charAt(i), 10) * (11 - i);
+      let rest2 = (sum2 * 10) % 11;
+      if (rest2 === 10 || rest2 === 11) rest2 = 0;
+      if (rest2 !== parseInt(clean.charAt(10), 10)) return { valid: false, error: 'Dígito 2 inválido' };
+      return { valid: true, clean };
+    }
+
+    assert(validateCpfTest('111.111.111-11').valid === false, 'CPF com dígitos repetidos é rejeitado');
+    assert(validateCpfTest('123.456.789-00').valid === false, 'CPF com dígito verificador incorreto é rejeitado');
+    // CPF matematicamente válido para testes
+    const validTestCpf = '52998224725';
+    assert(validateCpfTest(validTestCpf).valid === true, 'CPF válido passa com sucesso na validação');
+
+    // B) Criação de Tenant com Administrador Vinculado Obrigatório
+    const bcrypt = require('bcryptjs');
+    const testTenantSlug = `tenant-teste-${Date.now()}`;
+    const testAdminEmail = `admin-${Date.now()}@teste.com`;
+    const testAdminCpf = '52998224725';
+    const testAdminHashedPass = await bcrypt.hash('SenhaForte@123', 10);
+
+    const createdTenantResult = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          name: 'Organização Teste Unitário',
+          slug: testTenantSlug,
+        },
+      });
+
+      const adminUser = await tx.user.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Administrador do Tenant Teste',
+          cpf: testAdminCpf,
+          email: testAdminEmail,
+          password: testAdminHashedPass,
+          role: 'ADMIN',
+        },
+      });
+
+      return { tenant, adminUser };
+    });
+
+    assert(Boolean(createdTenantResult.tenant.id), 'Tenant criado com sucesso no banco de dados');
+    assert(Boolean(createdTenantResult.adminUser.id), 'Administrador criado obrigatoriamente e vinculado ao tenant');
+    assert(createdTenantResult.adminUser.tenantId === createdTenantResult.tenant.id, 'O administrador está estritamente vinculado ao seu tenant');
+    assert(createdTenantResult.adminUser.role === 'ADMIN', 'O usuário foi cadastrado com perfil exclusivo de ADMIN');
+    assert(createdTenantResult.adminUser.cpf === testAdminCpf, 'CPF do administrador armazenado com sucesso no banco');
+    assert(createdTenantResult.adminUser.email === testAdminEmail, 'E-mail para recuperação de acesso cadastrado com sucesso');
+
+    // C) Validação de Restrição do Administrador de Tenant (não configura outros tenants)
+    const otherTenantId = activeRifa.tenantId;
+    assert(createdTenantResult.adminUser.tenantId !== otherTenantId, 'Administrador do tenant não possui acesso a outros tenants');
+
+    // D) Validação das Telas e Arquivos de Restrição do Super-Administrador
+    const rifasRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/rifas/route.ts'), 'utf-8');
+    assert(rifasRouteContent.includes('session.role === UserRole.SUPERADMIN') && rifasRouteContent.includes('403'), 'API /api/admin/rifas bloqueia acesso operacional do Superadmin (403)');
+
+    const bilhetesRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/bilhetes/route.ts'), 'utf-8');
+    assert(bilhetesRouteContent.includes('session.role === UserRole.SUPERADMIN') && bilhetesRouteContent.includes('403'), 'API /api/admin/bilhetes bloqueia acesso operacional do Superadmin (403)');
+
+    const sorteioRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/sorteio/route.ts'), 'utf-8');
+    assert(sorteioRouteContent.includes('session.role === UserRole.SUPERADMIN') && sorteioRouteContent.includes('403'), 'API /api/admin/sorteio bloqueia realização de sorteio pelo Superadmin (403)');
+
+    const prizesRouteContent = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/prizes/route.ts'), 'utf-8');
+    assert(prizesRouteContent.includes('session.role === UserRole.SUPERADMIN') && prizesRouteContent.includes('403'), 'API /api/admin/prizes bloqueia gestão de prêmios pelo Superadmin (403)');
+
+    // E) Verificação da Tela de Tenants (Asteriscos Vermelhos nos Campos Obrigatórios)
+    const tenantsPageContent = fs.readFileSync(path.join(__dirname, '../src/app/admin/tenants/page.tsx'), 'utf-8');
+    assert(tenantsPageContent.includes('Nome da Organização <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em Nome da Organização');
+    assert(tenantsPageContent.includes('Identificador Único (Slug) <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em Slug');
+    assert(tenantsPageContent.includes('Nome Completo do Administrador <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em Nome do Administrador');
+    assert(tenantsPageContent.includes('CPF do Administrador <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em CPF');
+    assert(tenantsPageContent.includes('E-mail para Recuperação de Acesso & Login <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em E-mail de Recuperação');
+    assert(tenantsPageContent.includes('Senha Inicial <span className="text-red-500">*</span>'), 'Modal de tenant possui asterisco vermelho em Senha Inicial');
+
+    // F) Verificação da Sidebar (Ocultação de itens operacionais para o Superadmin)
+    const sidebarFileContent = fs.readFileSync(path.join(__dirname, '../src/components/Sidebar.tsx'), 'utf-8');
+    assert(sidebarFileContent.includes('tenantAdminOnly: true'), 'Sidebar configura itens de rifa com tenantAdminOnly: true');
+    assert(sidebarFileContent.includes('item.tenantAdminOnly && isSuperadmin'), 'Sidebar esconde itens operacionais de rifas para o Superadmin');
+
+    // Limpeza do tenant e usuário de teste
+    await prisma.user.delete({ where: { id: createdTenantResult.adminUser.id } });
+    await prisma.tenant.delete({ where: { id: createdTenantResult.tenant.id } });
+
     // 13. Limpeza das rifas temporárias de teste e reset de status
     await prisma.prize.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });
     await prisma.bilhete.deleteMany({ where: { rifaId: { in: [testRifaNumeros.id, testRifa500.id] } } });

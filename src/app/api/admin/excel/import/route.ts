@@ -6,8 +6,23 @@ import { AuditAction, UserRole } from '@/lib/types/enums';
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
-  if (!session || (session.role !== UserRole.ADMIN && session.role !== UserRole.SUPERADMIN)) {
-    return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  // O Super-administrador não pode importar bilhetes de tenants diretamente
+  if (session.role === UserRole.SUPERADMIN) {
+    return NextResponse.json(
+      { error: 'O Super-Administrador não possui acesso direto à importação de bilhetes de rifas de tenants.' },
+      { status: 403 }
+    );
+  }
+
+  if (session.role !== UserRole.ADMIN || !session.tenantId) {
+    return NextResponse.json(
+      { error: 'Acesso restrito exclusivamente ao administrador da organização/tenant.' },
+      { status: 403 }
+    );
   }
 
   try {
@@ -22,14 +37,19 @@ export async function POST(req: NextRequest) {
     let targetRifaId = rifaId;
     if (!targetRifaId) {
       const activeRifa = await prisma.rifa.findFirst({
-        where: session.tenantId && session.role !== UserRole.SUPERADMIN
-          ? { tenantId: session.tenantId, status: 'ATIVA', isDeleted: false }
-          : { status: 'ATIVA', isDeleted: false },
+        where: { tenantId: session.tenantId, status: 'ATIVA', isDeleted: false },
       });
       if (!activeRifa) {
         return NextResponse.json({ error: 'Nenhuma rifa ativa encontrada' }, { status: 404 });
       }
       targetRifaId = activeRifa.id;
+    } else {
+      const existingRifa = await prisma.rifa.findFirst({
+        where: { id: targetRifaId, tenantId: session.tenantId, isDeleted: false },
+      });
+      if (!existingRifa) {
+        return NextResponse.json({ error: 'Rifa não encontrada ou não pertence à sua organização.' }, { status: 403 });
+      }
     }
 
     // Inserção em massa otimizada (Bulk insert)
